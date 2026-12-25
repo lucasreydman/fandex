@@ -9,10 +9,14 @@ export interface SeasonRow {
   w: number;
   l: number;
   t: number;
+  /** How many of the losses came in overtime, in hockey. */
+  ot: number | null;
   /** How the record compares with the seasons in the fan's years. */
   note: string;
   /** The fan's number if this team wins the title, or null when a title is out of reach. */
   title: number | null;
+  /** Why there is no such number. */
+  out: string | null;
 }
 
 /** Before this much of the season is played, a record says little. */
@@ -20,10 +24,14 @@ const EARLY = 0.25;
 /** Champions from before this year won leagues too different to say what a title takes today. */
 const MODERN = 1980;
 
+const played = (row: Season["rows"][string]) => row[0] + row[1] + (row[2] ?? 0);
+
 /** Games in a full season: as many as last year, or more once someone has played more. */
-function fullSeason({ seasons, draws }: LeagueData, now: Season): number {
+function fullSeason(league: League, { seasons }: LeagueData, now: Season): number {
   const last = seasons.filter((s) => !s.live).at(-1);
-  return Math.max(...[now, ...(last ? [last] : [])].flatMap((s) => Object.values(s.rows).map((r) => winPct(r, !!draws).games)));
+  // The NHL went from 82 games to 84 in 2026-27.
+  const longer = league === "NHL" && now.y >= 2026 ? 84 : 0;
+  return Math.max(longer, ...[now, ...(last ? [last] : [])].flatMap((s) => Object.values(s.rows).map(played)));
 }
 
 /** The poorest record that has won this league's title in modern times. */
@@ -58,15 +66,16 @@ export function seasonRow(data: Dataset, opts: Options, result: Result, picks: s
   if (!row) return null;
   const { games, pct } = winPct(row, !!league.draws);
   if (!games) return null;
-  const full = fullSeason(league, season);
-  const left = full - games;
+  const full = fullSeason(team.league, league, season);
+  const left = full - played(row);
   const past = (result.byKey.get(team.key)?.series ?? []).filter((p) => !p.live).map((p) => p.pct);
-  // Winning every game left would still not be enough, or there are none left and the playoffs may have gone without them.
-  const reach = left > 0 && (pct * games + left) / full >= poorestChampion(league);
+  // With no games left the playoffs may have gone without them. Before that, winning every one may still not be enough.
+  const out = left <= 0 ? "Regular season over" : (pct * games + left) / (games + left) < poorestChampion(league) ? "Too far back to win it all" : null;
   return {
-    team, w: row[0], l: row[1], t: row[2] ?? 0,
-    note: games < full * EARLY ? `${games} of ${full} games played` : compare(pct, past, born),
-    title: reach ? ifChampion(data, opts, result, picks, team) : null,
+    team, w: row[0], l: row[1], t: row[2] ?? 0, ot: season.ot ? season.ot[team.key] ?? 0 : null,
+    note: played(row) < full * EARLY ? `${played(row)} of ${full} games played` : compare(pct, past, born),
+    title: out ? null : ifChampion(data, opts, result, picks, team),
+    out,
   };
 }
 

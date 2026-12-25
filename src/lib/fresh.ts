@@ -22,14 +22,19 @@ export function playing(data: Dataset, league: League, now: number): Season | nu
   return s;
 }
 
-/** "Results through 23 December", and any league in season that stopped before that. */
+// A run holds results up to the night before it.
+const lastDay = (data: Dataset) => newestDay(data) ?? new Date(Date.parse(data.generatedAt) - 29 * 36e5).toISOString().slice(0, 10);
+
+/** "Results through 23 December". */
+export const through = (data: Dataset) => `Results through ${day(lastDay(data))}`;
+
+/** The same, and any league in season that stopped before that. */
 export function freshness(data: Dataset): string {
   const last = LEAGUES.flatMap((l) => {
     const s = data.leagues[l]?.seasons.at(-1) as Dated | undefined;
     return s?.asOf ? [{ l, live: !!s.live, asOf: s.asOf }] : [];
   });
-  // A run holds results up to the night before it.
-  const newest = newestDay(data) ?? new Date(Date.parse(data.generatedAt) - 29 * 36e5).toISOString().slice(0, 10);
+  const newest = lastDay(data);
   const behind = last.filter((x) => x.live && isBehind(x.asOf, newest));
-  return [`Results through ${day(newest)}`, ...behind.map((x) => `${the(x.l)} through ${day(x.asOf)}`)].join(", ");
+  return [through(data), ...behind.map((x) => `${the(x.l)} through ${day(x.asOf)}`)].join(", ");
 }

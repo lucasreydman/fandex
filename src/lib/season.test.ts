@@ -28,7 +28,7 @@ const rowsFor = (data: Dataset, picks: string[], o: Partial<Options> = {}, now =
   return thisSeason(data, opts, result, summarize(result, picks)!, picks, born, now);
 };
 /** One team's record swapped for another. */
-const withRecord = (key: string, rec: [number, number]) => (rows: Season["rows"]) => ({ ...rows, [key]: rec });
+const withRecord = (key: string, rec: Season["rows"][string]) => (rows: Season["rows"]) => ({ ...rows, [key]: rec });
 
 describe("what a title would do", () => {
   it("promises exactly what the 2025 NFL season went on to give", () => {
@@ -60,12 +60,14 @@ describe("what a title would do", () => {
   });
 
   it("is not offered to a team that can no longer get there", () => {
-    const title = (w: number, l: number) => rowsFor(during("NFL", withRecord("nfl-nyj", [w, l])), ["nfl-nyj"])[0].title;
-    expect(title(10, 4)).not.toBeNull();
+    const row = (...rec: [number, number] | [number, number, number]) => rowsFor(during("NFL", withRecord("nfl-nyj", rec)), ["nfl-nyj"])[0];
+    expect(row(10, 4).title).not.toBeNull();
+    expect(row(10, 4).out).toBeNull();
     // At best 5-12: no champion has been near it.
-    expect(title(2, 12)).toBeNull();
-    // Every game played, and the playoffs may have started without them.
-    expect(title(12, 5)).toBeNull();
+    expect(row(2, 12)).toMatchObject({ title: null, out: "Too far back to win it all" });
+    // Every game played, a tie among them or not, and the playoffs may have started without them.
+    expect(row(12, 5)).toMatchObject({ title: null, out: "Regular season over" });
+    expect(row(12, 4, 1)).toMatchObject({ title: null, out: "Regular season over" });
   });
 });
 
@@ -87,6 +89,15 @@ describe("the season against the fan's own", () => {
   it("waits for a quarter of the season", () => {
     expect(note(4, 0)).toBe("4 of 17 games played");
     expect(note(5, 0)).toBe("The best of your 56 seasons");
+  });
+});
+
+describe("a hockey record", () => {
+  it("knows which losses came in overtime, where the feed says", () => {
+    const data = during("NHL", withRecord("nhl-nyr", [19, 19]));
+    expect(rowsFor(data, ["nhl-nyr"])[0]).toMatchObject({ w: 19, l: 19, ot: null });
+    data.leagues.NHL!.seasons.at(-1)!.ot = { "nhl-nyr": 5 };
+    expect(rowsFor(data, ["nhl-nyr"])[0]).toMatchObject({ w: 19, l: 19, ot: 5 });
   });
 });
 
