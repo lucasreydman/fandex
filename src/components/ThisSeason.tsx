@@ -48,7 +48,7 @@ export function ThisSeason({ data, options, result, fan, picks, born }: { data: 
                 <span className="display text-[28px] text-ink">{Math.round(title)}<span className="text-[18px] text-ink-3">%</span></span>
               </p>
             )}
-            {out && <p className="shrink-0 text-ink-2 max-md:w-[84px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{out}</p>}
+            {out && <p className="shrink-0 text-ink-2 max-md:w-[76px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{out}</p>}
           </li>
         ))}
       </ul>
