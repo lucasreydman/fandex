@@ -5,30 +5,34 @@ import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { heatIndex } from "@/lib/color";
+import { averageScore, standing } from "@/lib/engine";
+import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
-import { EASE, LeagueLabel, Logo, MultiToggle, Pennant, pct, record, signed, Switch } from "./ui";
+import { EASE, LeagueLabel, Logo, MultiToggle, Pennant, pct, record, Switch } from "./ui";
 
 /** Earlier names this franchise carried inside the span, oldest first. */
 function formerNames(s: TeamStat): string {
   return [...new Set(s.series.map((p) => p.as).filter(Boolean))].join(", ");
 }
 
-type SortKey = "rank" | "pct" | "z" | "avgZ" | "elite" | "dud" | "titles" | "finalsLost" | "seasons";
+/** How a team stands in its own league, on the score and on the two figures behind it. */
+function inLeague(result: Result, s: TeamStat): string {
+  const { place, of } = standing(result, s);
+  return `Against the ${of} ${s.team.league} teams: ${place} score, ${standing(result, s, "z").place} overall record, ${standing(result, s, "avgZ").place} typical season`;
+}
+
+type SortKey = "rank" | "pct" | "titles" | "finalsLost" | "seasons";
 
 const COLS: { key: SortKey; label: string; title: string; hide?: string; get: (s: TeamStat) => number }[] = [
-  { key: "seasons", label: "Yrs", title: "Seasons played in these years", hide: "hidden lg:flex", get: (s) => s.seasons },
+  { key: "seasons", label: "Yrs", title: "Seasons played in these years", hide: "max-lg:hidden", get: (s) => s.seasons },
   { key: "pct", label: "Win rate", title: "Wins divided by wins plus losses. A soccer draw counts as half a win; other ties are left out", get: (s) => s.pct },
-  { key: "z", label: "Vs league", title: "How far the overall record sits above or below .500, adjusted for how spread out that league is. Zero is average", hide: "hidden md:flex", get: (s) => s.z },
-  { key: "avgZ", label: "Avg season", title: "How a typical season compared with the rest of the league that year. Zero is average", hide: "hidden lg:flex", get: (s) => s.avgZ },
-  { key: "elite", label: "Great", title: "Seasons in about the top sixth of the league", hide: "hidden lg:flex", get: (s) => s.elite },
-  { key: "dud", label: "Awful", title: "Seasons in about the bottom sixth of the league", hide: "hidden lg:flex", get: (s) => s.dud },
   { key: "titles", label: "Titles", title: "Championships won", get: (s) => s.titles },
-  { key: "finalsLost", label: "Lost final", title: "Finals reached and lost", hide: "hidden xl:flex", get: (s) => s.finalsLost },
-  { key: "rank", label: "Luck", title: "The overall score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
+  { key: "finalsLost", label: "Lost final", title: "Finals reached and lost", hide: "max-md:hidden", get: (s) => s.finalsLost },
+  { key: "rank", label: "Score", title: "Team score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
 ];
 
-const GRID = "grid grid-cols-[20px_minmax(0,1fr)_44px_40px_44px] md:grid-cols-[40px_minmax(0,1fr)_72px_64px_56px_96px] lg:grid-cols-[40px_minmax(0,1.4fr)_48px_72px_64px_80px_56px_56px_56px_112px] xl:grid-cols-[40px_minmax(0,1.4fr)_48px_72px_64px_80px_56px_56px_56px_80px_128px] items-center gap-x-2 md:gap-x-3";
+const GRID = "grid grid-cols-[20px_minmax(0,1fr)_44px_40px_44px] md:grid-cols-[40px_minmax(0,1fr)_72px_64px_80px_128px] lg:grid-cols-[40px_minmax(0,1fr)_64px_88px_72px_96px_200px] items-center gap-x-2 md:gap-x-3";
 
 export function Rankings({
   result, picks, leagues, includeInactive, onIncludeInactive,
@@ -49,9 +53,9 @@ export function Rankings({
 
   const rows = useMemo(() => {
     const col = COLS.find((c) => c.key === sort.key)!;
-    const q = query.trim().toLowerCase();
+    const found = query.trim() ? new Set(searchTeams(result.teams.map((s) => s.team), query).map((h) => h.team.key)) : null;
     return result.teams
-      .filter((s) => (!shown.length || shown.includes(s.team.league)) && (!q || s.team.name.toLowerCase().includes(q) || s.team.metro.toLowerCase().includes(q)))
+      .filter((s) => (!shown.length || shown.includes(s.team.league)) && (!found || found.has(s.team.key)))
       .sort((a, b) => (col.get(a) - col.get(b)) * sort.dir || a.rank - b.rank);
   }, [result, shown, sort, query]);
 
@@ -62,6 +66,7 @@ export function Rankings({
   }, [result]);
 
   const mine = new Set(picks);
+  const middle = averageScore(result);
 
   return (
     <div>
@@ -79,61 +84,59 @@ export function Rankings({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             aria-label="Search teams or cities"
-            className="w-full min-w-0 bg-transparent text-[14px] outline-none placeholder:text-ink-3"
+            className="w-full min-w-0 bg-transparent text-[16px] outline-none sm:text-[14px] placeholder:text-ink-3"
           />
         </label>
         <Switch checked={includeInactive} onChange={onIncludeInactive} label="Inactive franchises" />
-        {rows.length !== result.teams.length && <span className="num ml-auto text-[12px] text-ink-3">{rows.length} of {result.teams.length} teams</span>}
+        {rows.length !== result.teams.length && <span className="num ml-auto text-[12px] text-ink-3 max-sm:hidden">{rows.length} of {result.teams.length} teams</span>}
       </div>
 
-      <div className="mt-4" role="table" aria-label="Team rankings">
-        <div role="row" className={clsx(GRID, "sticky top-14 z-10 h-10 border-b border-line-2 bg-bg px-2 text-[12px] text-ink-3")}>
-          <span role="columnheader" className="text-right">#</span>
-          <span role="columnheader">Team</span>
-          {COLS.map((c) => {
-            const active = sort.key === c.key;
-            return (
-              <button
-                key={c.key}
-                type="button"
-                role="columnheader"
-                title={c.title}
-                aria-sort={active ? (sort.dir === -1 ? "descending" : "ascending") : "none"}
-                onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === -1 ? 1 : -1) : -1 })}
-                className={clsx(
-                  "flex h-10 items-center justify-end gap-1 whitespace-nowrap transition-colors duration-150 hover:text-ink",
-                  c.hide,
-                  // The luck figure sits left of the row chevron, so its header stops there too.
-                  c.key === "rank" && "md:pr-[22px]",
-                  active && "text-ink",
-                )}
-              >
-                {active && (sort.dir === -1 ? <ArrowDown size={12} strokeWidth={1.5} /> : <ArrowUp size={12} strokeWidth={1.5} />)}
-                {c.label}
-              </button>
-            );
-          })}
+      <p className="mt-4 text-pretty text-[13px] leading-5 text-ink-2">
+        Team score, from 0 for the worst team in these years to 100 for the best. An average team is at {Math.round(middle)}{picks.length > 0 && ". Not the % on your card, which is how many fans had it worse"}
+      </p>
+      <div className="mt-2" role="table" aria-label="Team rankings">
+        <div role="rowgroup" className="sticky top-14 z-10">
+          <div role="row" className={clsx(GRID, "h-10 border-b border-line-2 bg-bg px-2 text-[12px] text-ink-3")}>
+            <span role="columnheader" className="text-right">#</span>
+            <span role="columnheader">Team</span>
+            {COLS.map((c) => {
+              const active = sort.key === c.key;
+              return (
+                <span key={c.key} role="columnheader" aria-sort={active ? (sort.dir === -1 ? "descending" : "ascending") : undefined} className={c.hide}>
+                  <button
+                    type="button"
+                    title={c.title}
+                    onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === -1 ? 1 : -1) : -1 })}
+                    className={clsx(
+                      "flex h-10 w-full items-center justify-end gap-1 whitespace-nowrap transition-colors duration-150 hover:text-ink",
+                      // The score sits left of the row chevron, so its header stops there too.
+                      c.key === "rank" && "md:pr-[22px]",
+                      active && "text-ink",
+                    )}
+                  >
+                    {active && (sort.dir === -1 ? <ArrowDown size={12} strokeWidth={1.5} /> : <ArrowUp size={12} strokeWidth={1.5} />)}
+                    {c.label}
+                  </button>
+                </span>
+              );
+            })}
+          </div>
         </div>
 
-        <div>
-          {rows.map((s) => {
-            const isOpen = open === s.team.key;
-            const isMine = mine.has(s.team.key);
-            return (
-              <motion.div key={s.team.key} layout="position" transition={{ duration: 0.45, ease: EASE }} role="row" className="border-b border-line">
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpen(isOpen ? null : s.team.key)}
-                  className={clsx(
-                    GRID,
-                    "relative h-12 w-full rounded-[8px] px-2 text-left transition-colors duration-150 hover:bg-raised",
-                    isMine && "bg-raised",
-                  )}
-                >
+        {rows.map((s) => {
+          const isOpen = open === s.team.key;
+          const isMine = mine.has(s.team.key);
+          const count = "num text-right text-[13px]";
+          return (
+            <motion.div key={s.team.key} layout="position" transition={{ duration: 0.45, ease: EASE }} role="rowgroup" className="border-b border-line">
+              <div role="row" className={clsx(GRID, "relative h-12 rounded-[8px] px-2 transition-colors duration-150 hover:bg-raised", isMine && "bg-raised")}>
+                <span role="cell" className="num text-right text-[13px] text-ink-3">
                   {isMine && <span className="absolute inset-y-2 left-0 w-[3px] rounded-[2px] bg-accent" />}
-                  <span className="num text-right text-[13px] text-ink-3">{s.rank}</span>
-                  <span className="flex min-w-0 items-center gap-2 md:gap-3">
+                  {s.rank}
+                </span>
+                <span role="cell" className="min-w-0">
+                  {/* The button's click area covers the whole row, so every other cell stays plain text in the table. */}
+                  <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : s.team.key)} className="row-button flex w-full min-w-0 items-center gap-2 text-left md:gap-3">
                     <Logo team={s.team} size={28} />
                     <span className="min-w-0">
                       <span className="block whitespace-nowrap text-[14px] leading-5 text-ink"><span className="sm:hidden">{s.team.nick}</span><span className="max-sm:hidden">{s.team.name}</span></span>
@@ -141,49 +144,51 @@ export function Rankings({
                         {s.team.league}<span className="max-sm:hidden"> · {s.team.metro}</span>{s.team.inactive ? " · inactive" : ""}
                       </span>
                     </span>
+                  </button>
+                </span>
+                <span role="cell" className={clsx(count, "text-ink-2 max-lg:hidden")}>{s.seasons}</span>
+                <span role="cell" className={clsx(count, "text-ink")}>{pct(s.pct)}</span>
+                <span role="cell" className={clsx(count, "flex items-center justify-end gap-1 text-ink")}>
+                  {s.titles > 0 && <Pennant size={10} className="text-accent" />}
+                  {s.titles || <span className="text-ink-3">0</span>}
+                </span>
+                <span role="cell" className={clsx(count, "text-ink-2 max-md:hidden")}>{s.finalsLost}</span>
+                <span role="cell" className="flex items-center justify-end gap-2">
+                  <span className="hidden h-2 flex-1 overflow-hidden rounded-[2px] bg-raised md:block">
+                    <span className="block h-full origin-left rounded-[2px] transition-[transform,background-color] duration-500 ease-out" style={{ transform: `scaleX(${Math.max(0.02, s.index / 100)})`, background: heatIndex(s.index, middle) }} />
                   </span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 lg:block">{s.seasons}</span>
-                  <span className="num text-right text-[13px] text-ink">{pct(s.pct)}</span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 md:block">{signed(s.z)}</span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 lg:block">{signed(s.avgZ)}</span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 lg:block">{s.elite}</span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 lg:block">{s.dud}</span>
-                  <span className="num flex items-center justify-end gap-1 text-[13px] text-ink">
-                    {s.titles > 0 && <Pennant size={10} className="text-accent" />}
-                    {s.titles || <span className="text-ink-3">0</span>}
-                  </span>
-                  <span className="num hidden text-right text-[13px] text-ink-2 xl:block">{s.finalsLost}</span>
-                  <span className="flex items-center justify-end gap-2">
-                    <span className="hidden h-2 flex-1 overflow-hidden rounded-[2px] bg-raised md:block">
-                      <span className="block h-full origin-left rounded-[2px] transition-[transform,background-color] duration-500 ease-out" style={{ transform: `scaleX(${Math.max(0.02, s.index / 100)})`, background: heatIndex(s.index) }} />
-                    </span>
-                    <span className="num w-7 text-right text-[13px] text-ink">{Math.round(s.index)}</span>
-                    <ChevronDown size={14} strokeWidth={1.5} className={clsx("text-ink-3 transition-transform duration-200 max-md:hidden", isOpen && "rotate-180")} />
-                  </span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.25, ease: EASE }}
-                      className="px-2 pb-4 pt-1 md:pl-[60px]"
-                    >
+                  <span className="num w-7 text-right text-[13px] text-ink">{Math.round(s.index)}</span>
+                  <ChevronDown size={14} strokeWidth={1.5} className={clsx("text-ink-3 transition-transform duration-200 max-md:hidden", isOpen && "rotate-180")} />
+                </span>
+              </div>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.25, ease: EASE }}
+                    role="row"
+                    className="px-2 pb-4 pt-1 md:pl-[60px]"
+                  >
+                    <div role="cell" aria-colspan={COLS.length + 2}>
                       <Tape league={s.team.league} series={s.series} first={first} last={last} />
                       <p className="num mt-2 text-[12px] leading-4 text-ink-3">
-                        {record(s.w, s.l, s.t)} over {s.seasons} seasons · #{s.leagueRank} in the {s.team.league} · {s.elite} great, {s.dud} awful · {s.finalsLost} finals lost
+                        {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
                         {formerNames(s) && <> · includes {formerNames(s)}</>}
                       </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            );
-          })}
-          {rows.length === 0 && <p className="py-12 text-center text-[14px] text-ink-3">{query.trim() ? `No team matches “${query.trim()}”` : "No teams to show"}</p>}
-        </div>
+                      <p className="num mt-1 text-[12px] leading-4 text-ink-3">
+                        {inLeague(result, s)}
+                      </p>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          );
+        })}
       </div>
+      {rows.length === 0 && <p className="py-12 text-center text-[14px] text-ink-3">{query.trim() ? `No team matches “${query.trim()}”` : "No teams to show"}</p>}
     </div>
   );
 }

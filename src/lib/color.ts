@@ -5,9 +5,9 @@ export function heat(z: number): string {
   return `color-mix(in oklab, var(${z >= 0 ? "--good" : "--bad"}) ${p}%, var(--heat-0))`;
 }
 
-/** Same scale for a 0 to 100 index, centred on 50. */
-export function heatIndex(index: number): string {
-  return heat(((index - 50) / 50) * 2.2);
+/** Same scale for a 0 to 100 score, grey at the score of an average team. */
+export function heatIndex(index: number, middle: number): string {
+  return heat(((index - middle) / Math.max(1, index > middle ? 100 - middle : middle)) * 2.2);
 }
 
 function luminance(hex: string): number {

@@ -8,7 +8,7 @@
   --raised: #eeece7;
   --text: #1b1a17;
   --text-2: #57534c;
-  --text-3: #757067;
+  --text-3: #6c675e;
   --line: rgb(27 26 23 / 0.1);
   --line-2: rgb(27 26 23 / 0.18);
   --accent: #c8361d;
@@ -28,7 +28,7 @@
   --raised: #252522;
   --text: #eeece6;
   --text-2: #aaa69d;
-  --text-3: #8a867d;
+  --text-3: #928e85;
   --line: rgb(238 236 230 / 0.09);
   --line-2: rgb(238 236 230 / 0.18);
   --accent: #ee6a4d;
@@ -93,6 +93,47 @@ body {
 
 button {
   cursor: pointer;
+}
+
+/* A button whose click area is the whole row it sits in. */
+.row-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+}
+.row-button:focus-visible {
+  outline: none;
+}
+.row-button:focus-visible::after {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+/* Set before first paint by lib/boot.ts, and removed once the right fan is on the page. */
+.boot-card {
+  display: none;
+}
+[data-boot="card"] .boot-card {
+  display: block;
+}
+[data-boot="card"] .boot-page {
+  display: none;
+}
+[data-boot="years"] .boot-years,
+[data-boot="setup"] .boot-years,
+[data-boot="friend"] .boot-years {
+  visibility: hidden;
+}
+.boot-setup {
+  display: none;
+}
+[data-boot="setup"] .boot-setup,
+[data-boot="friend"] .boot-setup {
+  display: grid;
+}
+[data-boot="friend"] .boot-new,
+[data-boot="setup"] .boot-friend {
+  display: none;
 }
 
 /* The year ruler: a native range input drawn as a tick track. */
@@ -192,6 +233,11 @@ dialog[open] {
 }
 dialog[open]::backdrop {
   animation: fade 0.28s var(--ease);
+}
+/* The first-visit setup takes the place of a stand-in that is already on screen. */
+dialog.at-once[open],
+dialog.at-once[open]::backdrop {
+  animation: none;
 }
 @keyframes rise {
   from {

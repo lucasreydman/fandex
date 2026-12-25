@@ -1,8 +1,9 @@
 name: Refresh data
 
-# Pulls the latest standings every morning. The data file is only committed when
-# the feeds return something new AND the checks pass, so a bad upstream day
-# leaves the site on its last good copy.
+# Pulls the latest standings every morning. Each league is checked alone: one
+# with a bad day keeps its last good copy while the others are published. Only
+# after that does the run end red, so GitHub sends its usual email. A second job
+# keeps one issue open per league that has gone quiet, and closes it when it is back.
 on:
   schedule:
     - cron: "17 10 * * *"
@@ -12,9 +13,12 @@ on:
         description: Refetch every season, not just the recent ones
         type: boolean
         default: false
+      accept:
+        description: Leagues to take even if their numbers break a rule, like NHL,MLS
+        type: string
+        default: ""
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: refresh-data
@@ -24,6 +28,10 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+    outputs:
+      problems: ${{ steps.quiet.outputs.problems }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -33,17 +41,60 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Fetch standings
-        run: node scripts/build-data.mjs ${{ inputs.full && '--full' || '' }}
+        id: fetch
+        env:
+          ACCEPT: ${{ inputs.accept }}
+          FULL: ${{ inputs.full && '--full' || '' }}
+        run: |
+          node scripts/build-data.mjs $FULL --accept "$ACCEPT" --report "$RUNNER_TEMP/report.json"
+          echo "held=$(jq -r '[.held[] | "\(.league): \(.reason)"] | join(" / ")' "$RUNNER_TEMP/report.json" | tr -d '\r\n')" >> "$GITHUB_OUTPUT"
+          if git diff --quiet -- src/data/data.json; then echo "No new results today"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
       - name: Check the numbers
         run: pnpm test
-      - name: Commit if changed
+      - name: Check that the site still builds
+        if: steps.fetch.outputs.changed
+        run: pnpm build
+      - name: Commit and publish
+        if: steps.fetch.outputs.changed
         run: |
-          if git diff --quiet -- src/data/data.json; then
-            echo "No new results today"
-            exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/data/data.json
           git commit -m "data: refresh standings $(date -u +%F)"
           git push
+      - name: Look for leagues that have gone quiet
+        id: quiet
+        if: ${{ !cancelled() }}
+        env:
+          BLOCKED: ${{ job.status != 'success' && '--blocked' || '' }}
+        run: |
+          node scripts/check-fresh.mjs --report "$RUNNER_TEMP/report.json" --out "$RUNNER_TEMP/problems.json" $BLOCKED
+          echo "problems=$(cat "$RUNNER_TEMP/problems.json")" >> "$GITHUB_OUTPUT"
+      - name: End red if a league was held back
+        if: steps.fetch.outputs.held
+        env:
+          HELD: ${{ steps.fetch.outputs.held }}
+        run: |
+          echo "::error::Held back, the rest is published. $HELD"
+          exit 1
+
+  tell:
+    needs: refresh
+    if: ${{ !cancelled() && needs.refresh.outputs.problems }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Open, edit or close the issues
+        env:
+          PROBLEMS: ${{ needs.refresh.outputs.problems }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$PROBLEMS" > "$RUNNER_TEMP/problems.json"
+          node scripts/tell-owner.mjs "$RUNNER_TEMP/problems.json" --send

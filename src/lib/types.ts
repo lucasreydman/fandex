@@ -37,6 +37,10 @@ export interface Season {
   /** A second championship decided that season: the AFL title games of 1960-65. */
   also?: { champ?: string; runnerUp?: string }[];
   rows: Record<string, [number, number] | [number, number, number]>;
+  /** Hockey, while the season is played: how many of each club's losses came in overtime. */
+  ot?: Record<string, number>;
+  /** While the season is played: the clubs their league has ruled out of the playoffs. */
+  out?: string[];
 }
 
 export interface LeagueData {
@@ -101,17 +105,27 @@ export interface TeamStat {
   l: number;
   t: number;
   pct: number;
+  /** The two halves of pct, for adding teams together: wins, with a soccer draw as half, and the games that count. */
+  won: number;
+  played: number;
   z: number;
   avgZ: number;
   elite: number;
   dud: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   titleZ: number;
   composite: number;
+  /** The team score: 0 is the worst franchise in the span, 100 the best. */
   index: number;
   rank: number;
   leagueRank: number;
+  /** The season of its latest title on record, inside the span or not. afl marks an AFL title of 1960-65. */
+  lastTitle: { y: number; afl?: boolean } | null;
+  /** The latest one won in the years being scored. */
+  lastTitleHere: TeamStat["lastTitle"];
   series: SeasonPoint[];
 }
 
@@ -128,6 +142,8 @@ export interface CitySpell {
   w: number;
   l: number;
   pct: number;
+  won: number;
+  played: number;
   titles: number;
   finalsLost: number;
   composite: number;
@@ -150,9 +166,25 @@ export interface MetroStat {
   rank: number;
 }
 
+/**
+ * A franchise with no season that counts, and why: its league or inactive clubs are
+ * switched off, its first season is still being played, it started later or folded
+ * earlier than the years chosen, or it sat them out.
+ */
+export interface Missing {
+  team: Team;
+  why: "league" | "inactive" | "playing" | "later" | "folded" | "away";
+  /** The season being played, the first one or the last one. */
+  y?: number;
+}
+
 export interface Result {
+  /** The last year chosen. */
+  to: number;
   teams: TeamStat[];
   byKey: Map<string, TeamStat>;
+  /** Every franchise that is not in teams. */
+  missing: Map<string, Missing>;
   metros: MetroStat[];
   min: number;
   max: number;
@@ -161,17 +193,34 @@ export interface Result {
 
 export interface FanSummary {
   picks: TeamStat[];
-  composite: number;
+  /** Teams the fan picked that are not part of the number. */
+  skipped: Missing[];
+  /** The share of fans who had it worse, 1 to 99. Not the 0 to 100 line that teams and cities are scored on. */
   index: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   elite: number;
   dud: number;
   seasons: number;
   pct: number;
-  happier: number;
-  sadder: number;
-  twin: MetroStat | null;
+  /** Filed under the year the season ended: 1995-96 is 1996. */
   bestYear: { y: number; z: number } | null;
   worstYear: { y: number; z: number } | null;
+}
+
+/** A mark on the card's row: a city and its teams in the fan's leagues, or one team, with the number a fan of them would have. */
+export interface CityLuck {
+  name: string;
+  teams: TeamStat[];
+  index: number;
+}
+
+/** A fan's number had they been born in year y. */
+export interface BirthYear {
+  y: number;
+  index: number;
+  /** Enough finished seasons behind it to be compared with other years. */
+  settled: boolean;
 }
