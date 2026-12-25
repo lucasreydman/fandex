@@ -3,16 +3,17 @@
 import clsx from "clsx";
 import { Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
 import { bounds, compute, curve, seasonLabel, summarize } from "@/lib/engine";
-import { decode, defaults, encode, hasVisited, load, save, toOptions } from "@/lib/state";
+import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
 import type { State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
 import type { Dataset } from "@/lib/types";
 import { Cities } from "./Cities";
 import { Curve } from "./Curve";
+import { LinkBar } from "./LinkBar";
 import { Rankings } from "./Rankings";
 import { Scorecard } from "./Scorecard";
 import { Seasons } from "./Seasons";
@@ -25,6 +26,8 @@ import { YearDial } from "./YearDial";
 const data = raw as unknown as Dataset;
 const { min: MIN, max: MAX } = bounds(data);
 const THEME_KEY = "fandex:theme";
+/** Pause after the last change before the address and the saved copy are written, in ms. */
+const SETTLE = 250;
 /** Leagues with data, in display order. */
 const AVAILABLE = LEAGUES.filter((l) => data.leagues[l]);
 
@@ -40,37 +43,59 @@ function list(items: string[]): string {
 }
 
 export function App() {
-  const [state, setState] = useState<State>(() => defaults(MAX));
+  const [session, dispatch] = useReducer(reduce, null, () => ({ mine: defaults(MAX), link: null, showing: "mine" as const, chosen: false }));
+  const state = visible(session);
   const [ready, setReady] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tuning, setTuning] = useState(false);
   const [welcome, setWelcome] = useState(false);
 
+  /** What this browser's saved copy says, so it is only written when the visitor changes something. */
+  const written = useRef("");
+
   // The server renders the default view; the visitor's own link or last visit takes over on load.
   useEffect(() => {
-    const base = defaults(MAX);
+    const kept = stored();
+    const session = open(window.location.search, kept ?? null, defaults(MAX), data, MIN, MAX);
+    written.current = serialize(session, MAX);
+    dispatch({ type: "open", session });
     /* eslint-disable react-hooks/set-state-in-effect */
-    setState(window.location.search ? { ...decode(window.location.search, base, data, MIN, MAX), teamColors: load(base, data, MIN, MAX).teamColors } : load(base, data, MIN, MAX));
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     // A first visit with no shared link gets the short setup; a shared link shows what was shared.
-    if (!window.location.search && !hasVisited()) setWelcome(true);
+    if (kept === null && !hasView(window.location.search)) setWelcome(true);
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
+  // The address and the saved copy follow a moment after the last change, not during a drag:
+  // Safari refuses more than 100 address updates in ten seconds.
   useEffect(() => {
-    if (!ready) return;
-    const q = encode(state, MAX);
-    window.history.replaceState(null, "", `${window.location.pathname}${q}`);
-    save(state, MAX);
-  }, [state, ready]);
+    if (!ready || (session.showing === "mine" && !session.chosen)) return;
+    const t = setTimeout(() => {
+      const url = `${window.location.pathname}${encode(visible(session), MAX)}`;
+      if (url !== window.location.pathname + window.location.search) {
+        try { window.history.replaceState(null, "", url); } catch { /* the browser refused: the next change tries again */ }
+      }
+    }, SETTLE);
+    return () => clearTimeout(t);
+  }, [session, ready]);
+  useEffect(() => {
+    if (!ready || serialize(session, MAX) === written.current) return;
+    const t = setTimeout(() => {
+      written.current = serialize(session, MAX);
+      save(session, MAX);
+    }, SETTLE);
+    return () => clearTimeout(t);
+  }, [session, ready]);
 
-  const set = useCallback((patch: Partial<State>) => setState((s) => ({ ...s, ...patch })), []);
+  const set = useCallback((patch: Partial<State>) => dispatch({ type: "edit", patch }), []);
 
   const finishWelcome = useCallback((finished: boolean) => {
     setWelcome(false);
+    // Closing the setup counts as a visit, so it does not come back; from a link, it leads back to the link.
+    if (!finished) { save(session, MAX); dispatch({ type: "link" }); }
     if (finished) requestAnimationFrame(() => document.getElementById("card")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }, []);
+  }, [session]);
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -135,6 +160,15 @@ export function App() {
           </header>
 
           <main id="top" className="mx-auto max-w-[1280px] px-4 pb-24 sm:px-8">
+            {session.showing === "link" && (
+              <div className="pt-4">
+                <LinkBar
+                  hasOwn={hasTeams(session.mine)}
+                  onOwn={() => { if (!hasTeams(session.mine)) setWelcome(true); dispatch({ type: "mine" }); }}
+                  onKeep={() => dispatch({ type: "keep" })}
+                />
+              </div>
+            )}
             <motion.section
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
