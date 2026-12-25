@@ -49,19 +49,6 @@ export function leftOut(missing: Missing[], among: Team[] = []): string[] {
   return [...lines].map(([why, teams]) => `Not counted: ${list(teams.map((t) => teamName(t, all)))}. ${sentence(why)}`);
 }
 
-/** The heading and lines for a card where no picked team counts, or null when no team is picked. */
-export function emptyCard(missing: Missing[]): { title: string; lines: string[] } | null {
-  if (!missing.length) return null;
-  if (missing.every((m) => m.why === "playing")) {
-    const teams = missing.map((m) => m.team);
-    return {
-      title: "Your first season is still being played",
-      lines: [`Your number starts with the first finished season for ${list(teams.map((t) => teamName(t, teams)))}`],
-    };
-  }
-  return { title: "None of your teams count here", lines: leftOut(missing) };
-}
-
 /** A caution for a number resting on only a few years, or null. */
 export function earlyDays(result: Result, born: boolean): string | null {
   const spans = LEAGUES.flatMap((l) => result.span[l] ?? []);

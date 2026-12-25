@@ -109,6 +109,19 @@ button {
   outline: 2px solid var(--text);
   outline-offset: -2px;
 }
+/* Set before first paint by lib/boot.ts, and removed once the right fan is on the page. */
+.boot-card {
+  display: none;
+}
+[data-boot="card"] .boot-card {
+  display: block;
+}
+[data-boot="card"] .boot-page {
+  display: none;
+}
+[data-boot="years"] .boot-years {
+  visibility: hidden;
+}
 
 /* The year ruler: a native range input drawn as a tick track. */
 .ruler {

@@ -63,10 +63,27 @@ export function encode(s: State, max: number): string {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
+/** Every parameter a Fandex link can carry. Anything else, such as fbclid or utm_source, is not ours and is ignored. */
+export const PARAMS = ["y", "t", "to", "era", "w", "r", "x", "live", "inactive", "tab"];
+/** The ones that say whose fandom it is. */
+export const FAN_PARAMS = ["y", "t", "era"];
+
+const hasAny = (search: string, keys: string[]) => {
+  const p = new URLSearchParams(search);
+  return keys.some((k) => p.has(k));
+};
+export const hasView = (search: string) => hasAny(search, PARAMS);
+const hasFan = (search: string) => hasAny(search, FAN_PARAMS);
+
+/**
+ * Reads a link. One that names a fan is complete in itself: whatever it leaves out is the default.
+ * One that names only a tab or a scoring choice changes just that part of the base.
+ */
 export function decode(search: string, base: State, data: Dataset, min: number, max: number): State {
   const p = new URLSearchParams(search);
-  if (![...p.keys()].length) return base;
-  const s: State = { ...base, picks: { ...EMPTY_PICKS }, weights: { ...DEFAULT_WEIGHTS }, halfLife: 0, includeLive: false, off: [], includeInactive: true, mode: "birth", tab: "rankings" };
+  if (!hasView(search)) return base;
+  const whole = hasFan(search);
+  const s: State = whole ? { ...defaults(max), teamColors: base.teamColors } : { ...base };
   const y = Number(p.get("y"));
   if (p.get("era") === "all") s.mode = "all";
   else if (Number.isFinite(y) && y > 0) {
@@ -85,40 +102,119 @@ export function decode(search: string, base: State, data: Dataset, min: number, 
   }
   const r = Number(p.get("r"));
   if ([6, 15].includes(r)) s.halfLife = r;
-  s.includeLive = p.get("live") === "1";
-  s.off = LEAGUES.filter((l) => (p.get("x") ?? "").split(".").includes(l.toLowerCase()));
-  s.includeInactive = p.get("inactive") !== "0";
+  if (p.has("live")) s.includeLive = p.get("live") === "1";
+  if (p.has("x")) s.off = LEAGUES.filter((l) => p.get("x")!.split(".").includes(l.toLowerCase()));
+  if (p.has("inactive")) s.includeInactive = p.get("inactive") !== "0";
   const tab = p.get("tab");
-  if (tab === "seasons" || tab === "cities") s.tab = tab;
+  if (tab === "rankings" || tab === "seasons" || tab === "cities") s.tab = tab;
   return s;
 }
 
-const KEY = "fandex:v1";
+/** The same fan: the same years and the same teams. Scoring, tabs and colours are only ways of looking. */
+export function sameFan(a: State, b: State): boolean {
+  if (a.mode !== b.mode) return false;
+  if (a.mode !== "all" && a.year !== b.year) return false;
+  if (a.mode === "custom" && a.to !== b.to) return false;
+  return LEAGUES.every((l) => a.picks[l] === b.picks[l]);
+}
 
-/** True when this browser has been here before. */
-export function hasVisited(): boolean {
-  try {
-    return localStorage.getItem(KEY) !== null;
-  } catch {
-    return true; // storage blocked: don't nag on every load
+export function hasTeams(s: State): boolean {
+  return LEAGUES.some((l) => s.picks[l]);
+}
+
+/**
+ * Two fans are held apart: the visitor's own, which is the only one ever saved, and the
+ * one a link brought in. The link stays around after the visitor goes back to their own.
+ */
+export interface Session {
+  mine: State;
+  link: State | null;
+  showing: "mine" | "link";
+  /** False until the visitor has chosen something, now or on an earlier visit. */
+  chosen: boolean;
+  /** The years or teams of the link have been changed since it was opened. */
+  changed?: boolean;
+}
+
+export function visible(s: Session): State {
+  return s.showing === "link" && s.link ? s.link : s.mine;
+}
+
+/** The session for a fresh page: this address, and whatever this browser has saved. */
+export function open(search: string, stored: string | null, base: State, data: Dataset, min: number, max: number): Session {
+  const saved = parse(stored, base, data, min, max);
+  const mine = saved.state;
+  const own: Session = { mine, link: null, showing: "mine", chosen: saved.chosen };
+  if (!hasView(search)) return own;
+  // A link that names no years and no teams is only a way of looking at your own.
+  if (!hasFan(search)) return { ...own, mine: decode(search, mine, data, min, max) };
+  const seen = decode(search, mine, data, min, max);
+  // Your own address after a reload, or the untouched default.
+  if (sameFan(seen, mine)) return { ...own, mine: { ...seen, year: mine.year, to: mine.to } };
+  return { ...own, link: seen, showing: "link" };
+}
+
+export type Action =
+  | { type: "open"; session: Session }
+  | { type: "edit"; patch: Partial<State> }
+  /** Save the fan from the link as your own. */
+  | { type: "keep" }
+  | { type: "mine" }
+  | { type: "link" };
+
+export function reduce(s: Session, a: Action): Session {
+  switch (a.type) {
+    case "open": return a.session;
+    case "keep": return s.link ? { ...s, mine: s.link, showing: "mine", chosen: true, changed: false } : s;
+    case "mine": return { ...s, showing: "mine" };
+    case "link": return s.link ? { ...s, showing: "link" } : s;
+    case "edit": {
+      if (s.showing === "mine" || !s.link) return { ...s, mine: { ...s.mine, ...a.patch }, chosen: true };
+      const link = { ...s.link, ...a.patch };
+      // Colours are a preference of this browser, whoever is on screen.
+      const mine = a.patch.teamColors === undefined ? s.mine : { ...s.mine, teamColors: a.patch.teamColors };
+      // Trying another year or team on a link is only looking: it becomes yours when you say so, with "keep".
+      return { ...s, mine, link, changed: s.changed || !sameFan(link, s.link) };
+    }
   }
 }
 
-export function load(base: State, data: Dataset, min: number, max: number): State {
+export const KEY = "fandex:v1";
+
+function parse(stored: string | null, base: State, data: Dataset, min: number, max: number): { state: State; chosen: boolean } {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return base;
-    const saved = JSON.parse(raw) as { q?: string; teamColors?: boolean };
-    const s = saved.q ? decode(saved.q, base, data, min, max) : base;
-    return { ...s, teamColors: saved.teamColors ?? base.teamColors };
+    const saved = JSON.parse(stored ?? "{}") as { q?: string; teamColors?: boolean; year?: number; to?: number };
+    const s = saved.q ? decode(saved.q, base, data, min, max) : { ...base };
+    s.teamColors = saved.teamColors ?? base.teamColors;
+    // The address leaves out years the current view does not use, so they are kept beside it.
+    if (s.mode === "all" && Number.isInteger(saved.year)) s.year = clamp(saved.year!, min, max);
+    if (s.mode !== "custom" && Number.isInteger(saved.to)) s.to = clamp(saved.to!, min, max);
+    return { state: s, chosen: !!saved.q };
   } catch {
-    return base;
+    return { state: base, chosen: false };
   }
 }
 
-export function save(s: State, max: number) {
+/** What this browser has saved, or null. Undefined when storage is blocked. */
+export function stored(): string | null | undefined {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ q: encode(s, max), teamColors: s.teamColors }));
+    return localStorage.getItem(KEY);
+  } catch {
+    return undefined;
+  }
+}
+
+export function serialize(s: Session, max: number): string {
+  const { mine, chosen } = s;
+  return JSON.stringify({
+    ...(chosen && { q: encode(mine, max), year: mine.year, ...(mine.to !== max && { to: mine.to }) }),
+    teamColors: mine.teamColors,
+  });
+}
+
+export function save(s: Session, max: number) {
+  try {
+    localStorage.setItem(KEY, serialize(s, max));
   } catch {
     /* private mode or blocked storage: the URL still carries the state */
   }

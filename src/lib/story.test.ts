@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, emptyCard, leftOut, story, teamLine, teamName, titleShare, verdictLine } from "./story";
+import { earlyDays, leftOut, story, teamLine, teamName, titleShare, verdictLine } from "./story";
 import { LEAGUES } from "./types";
 import type { Dataset, League, Options, Team } from "./types";
 
@@ -18,17 +18,6 @@ const data: Dataset = {
 const score = (o: Partial<Options>) => compute(data, { from: 1903, to: 2024, includeLive: false, weights: DEFAULT_WEIGHTS, halfLife: 0, ...o });
 
 describe("teams that do not count", () => {
-  it("never asks for a team when one is picked", () => {
-    const result = score({ from: 2024 });
-    const picks = ["nba-ny", "nhl-nyr"];
-    expect(summarize(result, picks)).toBeNull();
-    expect(emptyCard(skipped(result, picks))).toEqual({
-      title: "Your first season is still being played",
-      lines: ["Your number starts with the first finished season for the Knicks and the Rangers"],
-    });
-    expect(emptyCard(skipped(result, []))).toBeNull();
-  });
-
   it("names the team and the reason", () => {
     const reason = (picks: string[], o: Partial<Options>) => {
       const result = score(o);
