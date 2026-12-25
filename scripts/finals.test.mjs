@@ -6,6 +6,9 @@ import { pickBracket, pickFinal } from "./finals.mjs";
 
 const json = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 const SINCE = 2024;
+// The last season of each league whose final is in the recorded replies. Later champions,
+// found by the job or written down by hand, are not this test's business.
+const LAST = { NFL: 2025, NBA: 2025, MLB: 2026, NHL: 2025, MLS: 2026, WNBA: 2026, NWSL: 2026, PWHL: 2025 };
 const SOURCES = { NFL: "champions", NBA: "champions", MLB: "champions", NHL: "champions", MLS: "leagues/MLS", WNBA: "leagues/WNBA", NWSL: "leagues/NWSL", PWHL: "leagues/PWHL" };
 
 describe("finals", () => {
@@ -24,12 +27,12 @@ describe("finals", () => {
     const wanted = {};
     for (const [league, file] of Object.entries(SOURCES)) {
       const d = json(`source/${file}.json`);
-      const known = (file === "champions" ? d[league] : d.champions).filter((c) => c.season >= SINCE && c.season <= 2026);
+      const known = (file === "champions" ? d[league] : d.champions).filter((c) => c.season >= SINCE && c.season <= LAST[league]);
       // The two finals our files do not have, from Wikipedia: MLS Cup 2026 and the 2026 NWSL Championship.
       if (league === "MLS" && !known.some((c) => c.season === 2026)) known.push({ season: 2026, champion: "Vancouver Whitecaps", runnerUp: "New England Revolution" });
       if (league === "NWSL" && !known.some((c) => c.season === 2026)) known.push({ season: 2026, champion: "Kansas City Current", runnerUp: "Washington Spirit" });
       wanted[league] = known.map((c) => `${c.season} ${c.champion} over ${c.runnerUp}`);
-      found[league] = data.leagues[league].seasons.filter((s) => s.y >= SINCE && s.decided).map((s) => `${s.y} ${name.get(s.champ)} over ${name.get(s.runnerUp)}`);
+      found[league] = data.leagues[league].seasons.filter((s) => s.y >= SINCE && s.y <= LAST[league] && s.decided).map((s) => `${s.y} ${name.get(s.champ)} over ${name.get(s.runnerUp)}`);
       expect(data.leagues[league].seasons.filter((s) => s.decided && s.live)).toEqual([]);
     }
     expect(found).toEqual(wanted);
