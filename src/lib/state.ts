@@ -132,8 +132,8 @@ export interface Session {
   showing: "mine" | "link";
   /** False until the visitor has chosen something, now or on an earlier visit. */
   chosen: boolean;
-  /** Yours began as the link on this page, changed by you just now. */
-  adopted?: boolean;
+  /** The years or teams of the link have been changed since it was opened. */
+  changed?: boolean;
 }
 
 export function visible(s: Session): State {
@@ -165,17 +165,16 @@ export type Action =
 export function reduce(s: Session, a: Action): Session {
   switch (a.type) {
     case "open": return a.session;
-    case "keep": return s.link ? { ...s, mine: s.link, showing: "mine", chosen: true } : s;
-    case "mine": return { ...s, showing: "mine", adopted: false };
-    case "link": return s.link ? { ...s, showing: "link", adopted: false } : s;
+    case "keep": return s.link ? { ...s, mine: s.link, showing: "mine", chosen: true, changed: false } : s;
+    case "mine": return { ...s, showing: "mine" };
+    case "link": return s.link ? { ...s, showing: "link" } : s;
     case "edit": {
       if (s.showing === "mine" || !s.link) return { ...s, mine: { ...s.mine, ...a.patch }, chosen: true };
       const link = { ...s.link, ...a.patch };
       // Colours are a preference of this browser, whoever is on screen.
       const mine = a.patch.teamColors === undefined ? s.mine : { ...s.mine, teamColors: a.patch.teamColors };
-      // With no teams of their own to lose, a visitor who changes the years or teams is making it theirs.
-      if (!hasTeams(s.mine) && !sameFan(link, s.link)) return { ...s, mine: link, showing: "mine", chosen: true, adopted: true };
-      return { ...s, mine, link };
+      // Trying another year or team on a link is only looking: it becomes yours when you say so, with "keep".
+      return { ...s, mine, link, changed: s.changed || !sameFan(link, s.link) };
     }
   }
 }

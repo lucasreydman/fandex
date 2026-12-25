@@ -12,22 +12,16 @@ function Act({ onClick, children }: { onClick: () => void; children: ReactNode }
 
 /**
  * The line above a view that came from someone's link: it says so, and offers the way
- * back to the visitor's own teams, or to making some. When the visitor changes a shared
- * view into their own the line stays and says that, so nothing moves under their finger.
+ * back to the visitor's own teams, or to making some. It stays while they try other years
+ * or teams on it, and nothing is saved until they keep it.
  */
-export function LinkBar({ hasOwn, adopted, onOwn, onKeep, onLink }: { hasOwn: boolean; adopted: boolean; onOwn: () => void; onKeep: () => void; onLink: () => void }) {
+export function LinkBar({ hasOwn, changed, onOwn, onKeep }: { hasOwn: boolean; changed: boolean; onOwn: () => void; onKeep: () => void }) {
   return (
     <aside aria-label="Shared view" className="flex flex-wrap items-center gap-x-3 rounded-[12px] bg-raised px-3 py-1 text-[13px] sm:gap-x-4 sm:px-4 sm:text-[14px] leading-5 text-ink-2">
-      <span className="py-1.5">{adopted ? "You changed it, so this one is yours" : "You’re looking at a shared view"}</span>
+      <span className="py-1.5">{changed ? "You changed this shared view" : "You’re looking at a shared view"}</span>
       <span className="flex gap-x-3 sm:gap-x-4">
-        {adopted ? (
-          <Act onClick={onLink}>Back to theirs</Act>
-        ) : (
-          <>
-            <Act onClick={onOwn}>{hasOwn ? "Back to mine" : "Make your own"}</Act>
-            <Act onClick={onKeep}>Keep it</Act>
-          </>
-        )}
+        <Act onClick={onOwn}>{hasOwn ? "Back to mine" : "Make your own"}</Act>
+        <Act onClick={onKeep}>Keep it</Act>
       </span>
     </aside>
   );

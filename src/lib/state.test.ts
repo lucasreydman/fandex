@@ -98,12 +98,14 @@ describe("opening someone's link", () => {
     expect(visible(visit("", serialize(s, max))).picks.NHL).toBe("nhl-nyr");
   });
 
-  it("becomes the visitor's own when they have no teams and change it", () => {
+  it("does not become a newcomer's own when they change it, until they keep it", () => {
     const s = visit(FRIEND);
-    expect(edit(s, { tab: "seasons" })).toMatchObject({ showing: "link", chosen: false });
+    expect(edit(s, { tab: "seasons" })).toMatchObject({ showing: "link", changed: false });
     const s2 = edit(s, { year: 1991 });
-    expect(s2).toMatchObject({ showing: "mine", chosen: true, adopted: true, mine: { year: 1991 } });
-    expect(visible(reduce(s2, { type: "link" })).year).toBe(1990);
+    expect(s2).toMatchObject({ showing: "link", chosen: false, changed: true, mine: base });
+    expect(visible(s2).year).toBe(1991);
+    expect(serialize(s2, max)).toBe(serialize(s, max));
+    expect(visible(visit("", serialize(reduce(s2, { type: "keep" }), max)))).toMatchObject({ year: 1991, picks: { NFL: "nfl-nyj" } });
   });
 
   it("saves a colour preference without saving their teams", () => {

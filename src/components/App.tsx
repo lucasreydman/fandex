@@ -172,12 +172,11 @@ export function App() {
           </header>
 
           <main id="top" className="mx-auto max-w-[1280px] px-4 pb-24 sm:px-8">
-            {(session.showing === "link" || session.adopted) && (
+            {session.showing === "link" && (
               <div className="pt-4">
                 <LinkBar
                   hasOwn={hasTeams(session.mine)}
-                  adopted={!!session.adopted}
-                  onLink={() => dispatch({ type: "link" })}
+                  changed={!!session.changed}
                   onOwn={() => { if (!hasTeams(session.mine)) setWelcome(true); dispatch({ type: "mine" }); setSetup("line"); }}
                   onKeep={() => dispatch({ type: "keep" })}
                 />
