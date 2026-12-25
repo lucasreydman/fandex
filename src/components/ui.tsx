@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 import { createContext, useContext, useId } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { contrast } from "@/lib/color";
 import { LEAGUE_MARK } from "@/lib/leagues";
 import type { League, Team } from "@/lib/types";
@@ -98,8 +98,19 @@ export function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   const id = useId();
+  // One Tab stop for the whole row; the arrow keys, Home and End move along it.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const at = options.findIndex((o) => o.value === value);
+    const n = options.length;
+    const to = { ArrowRight: (at + 1) % n, ArrowDown: (at + 1) % n, ArrowLeft: (Math.max(at, 0) + n - 1) % n, ArrowUp: (Math.max(at, 0) + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
+    onChange(options[to].value);
+  };
+  const reachable = options.some((o) => o.value === value) ? value : options[0]?.value;
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex max-w-full overflow-x-auto rounded-[10px] bg-raised p-1 [scrollbar-width:none]">
+    <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="inline-flex max-w-full overflow-x-auto rounded-[10px] bg-raised p-1 [scrollbar-width:none]">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -107,6 +118,7 @@ export function Segmented<T extends string>({
             key={o.value}
             type="button"
             role="radio"
+            tabIndex={o.value === reachable ? 0 : -1}
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={clsx(

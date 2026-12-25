@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { heatIndex } from "@/lib/color";
+import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
 import { EASE, LeagueLabel, Logo, MultiToggle, Pennant, pct, record, signed, Switch } from "./ui";
@@ -49,9 +50,9 @@ export function Rankings({
 
   const rows = useMemo(() => {
     const col = COLS.find((c) => c.key === sort.key)!;
-    const q = query.trim().toLowerCase();
+    const found = query.trim() ? new Set(searchTeams(result.teams.map((s) => s.team), query).map((h) => h.team.key)) : null;
     return result.teams
-      .filter((s) => (!shown.length || shown.includes(s.team.league)) && (!q || s.team.name.toLowerCase().includes(q) || s.team.metro.toLowerCase().includes(q)))
+      .filter((s) => (!shown.length || shown.includes(s.team.league)) && (!found || found.has(s.team.key)))
       .sort((a, b) => (col.get(a) - col.get(b)) * sort.dir || a.rank - b.rank);
   }, [result, shown, sort, query]);
 
