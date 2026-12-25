@@ -12,8 +12,10 @@ import { Pennant, pct, rating, record } from "./ui";
 /** A finger this many pixels from a season still means that season. */
 const TOUCH_REACH = 14;
 
+type Point = Omit<SeasonPoint, "metro">;
+
 /** One season in words, for the line under a chart. */
-export function seasonText(p: SeasonPoint): string {
+export function seasonText(p: Point): string {
   return `${record(p.w, p.l, p.t)} · ${pct(p.pct)}${rating(p.z)}${p.champ ? " · champions" : p.runnerUp ? " · lost the final" : ""}${p.live ? " · in progress" : ""}`;
 }
 
@@ -27,7 +29,7 @@ export function Tape({
   league, series, first, last, height = 28, readout = true,
 }: {
   league: League;
-  series: SeasonPoint[];
+  series: Point[];
   first: number;
   last: number;
   height?: number;
@@ -72,7 +74,7 @@ export function Tape({
     e.preventDefault();
     setPinned(series[Math.max(0, Math.min(series.length - 1, to))].y);
   };
-  const say = (p: SeasonPoint) => `${seasonLabel(league, p.y)}${p.as ? ` · ${p.as}` : ""} · ${seasonText(p)}`;
+  const say = (p: Point) => `${seasonLabel(league, p.y)}${p.as ? ` · ${p.as}` : ""} · ${seasonText(p)}`;
 
   return (
     <div className="min-w-0">

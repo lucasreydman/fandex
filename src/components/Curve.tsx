@@ -30,7 +30,7 @@ const MARK = {
  * or tap on it moves the second year. It never touches your own.
  */
 export function Curve({
-  points: every, current, index, titleYears,
+  points: every, current, index, titleYears, theirs = false,
 }: {
   points: BirthYear[];
   current: number;
@@ -38,6 +38,8 @@ export function Curve({
   index: number;
   /** The year of every title these teams have won. */
   titleYears: number[];
+  /** The teams came from someone's link. */
+  theirs?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -108,7 +110,7 @@ export function Curve({
       <p className="mt-1 text-[13px] leading-5 text-ink-2">Try a parent, a child or a friend. Type a year, or tap the chart</p>
 
       <div className="mt-4 grid divide-y divide-line sm:grid-cols-3 sm:gap-x-6 sm:divide-y-0">
-        <Row mark="you" label="You, born" score={index} titles={titles(current)}>
+        <Row mark="you" label={theirs ? "Them, born" : "You, born"} score={index} titles={titles(current)}>
           <span className="display text-[28px] text-ink">{current}</span>
         </Row>
         <Row mark="other" label="Someone born" score={other.index} titles={titles(other.y)}>

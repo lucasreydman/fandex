@@ -2,14 +2,18 @@
 
 import NumberFlow from "@number-flow/react";
 import clsx from "clsx";
-import { Check, ChevronDown, Link2 } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cityLuck, standing, teamLuck } from "@/lib/engine";
+import { theirs as aboutThem } from "@/lib/share";
 import { an, comparedWith, earlyDays, fanVerdict, leftOut, list, livedLike, story, teamLine, titleShare } from "@/lib/story";
 import type { CityLuck, FanSummary, Result } from "@/lib/types";
+import { ShareButton, ShareIcon } from "./Share";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
+
+const asIs = (s: string) => s;
 
 /**
  * Where the fan lands among the cities, on the same line as their number: a city's mark
@@ -18,7 +22,8 @@ import { EASE, Logo, Pennant, pct, record } from "./ui";
  * are close. Moving the pointer or a finger anywhere along the line reads out the
  * nearest city, so there is nothing small to aim at.
  */
-function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
+function CityScale({ result, fan, theirs }: { result: Result; fan: FanSummary; theirs: boolean }) {
+  const say = theirs ? aboutThem : asIs;
   const leagues = fan.picks.map((s) => s.team.league);
   const one = leagues.length === 1 ? leagues[0] : null;
   const cities = useMemo(() => {
@@ -83,7 +88,7 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
         onPointerDown={(e) => scrub(e.clientX)}
         onPointerLeave={() => setHover(null)}
         role="img"
-        aria-label={`You are at ${Math.round(fan.index)}%, among ${cities.length} ${one ? `${one} teams` : "cities"}.${tally ? ` ${tally}.` : ""}${twin ? ` You’ve lived like ${livedLike(twin, leagues.length)}.` : ""}`}
+        aria-label={say(`You are at ${Math.round(fan.index)}%, among ${cities.length} ${one ? `${one} teams` : "cities"}.${tally ? ` ${tally}.` : ""}${twin ? ` You’ve lived like ${livedLike(twin, leagues.length)}.` : ""}`)}
       >
         <span className="absolute inset-x-0 bottom-0 h-px bg-line-2" />
         {cities.map((m) => {
@@ -110,7 +115,7 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
           transition={{ duration: 0.4, ease: EASE }}
           style={{ x: "-50%" }}
         >
-          <span className="num rounded-[4px] bg-accent px-1.5 text-[12px] leading-5 text-accent-ink">You</span>
+          <span className="num rounded-[4px] bg-accent px-1.5 text-[12px] leading-5 text-accent-ink">{theirs ? "Them" : "You"}</span>
           <span className="w-[2px] flex-1 rounded-t-[1px] bg-accent" />
         </motion.span>
 
@@ -133,7 +138,7 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
       <div className="mt-2 grid min-h-10 text-pretty text-[13px] leading-5 text-ink-2 *:[grid-area:1/1]">
         <p className={clsx(active && "invisible")}>
           {tally}
-          {twin && <>{tally && ". "}You’ve lived like <span className="text-ink">{livedLike(twin, leagues.length)}</span></>}
+          {twin && <>{tally && ". "}{say("You’ve")} lived like <span className="text-ink">{livedLike(twin, leagues.length)}</span></>}
         </p>
         {active && <p><span className="text-ink">{active.name}</span> · {one ? place(result, active) : cityTeams(active)}</p>}
       </div>
@@ -150,7 +155,7 @@ function place(result: Result, { teams: [s] }: CityLuck): string {
 /** "Broncos, Nuggets and Avalanche", or just how many when the list would run on. */
 function cityTeams(city: CityLuck): string {
   const n = city.teams.length;
-  return n > 5 ? `${n} teams in your leagues` : list(city.teams.map((s) => s.team.nick));
+  return n > 5 ? `${n} teams in these leagues` : list(city.teams.map((s) => s.team.nick));
 }
 
 function Stat({ label, value, lead, note, children }: { label: string; value?: number; lead?: string | null; note: string; children?: React.ReactNode }) {
@@ -166,19 +171,24 @@ function Stat({ label, value, lead, note, children }: { label: string; value?: n
   );
 }
 
-export function Scorecard({ result, fan, eraLabel, born }: {
+const ACTION = "flex h-9 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[14px] font-medium transition-[background-color,transform,opacity] duration-150 active:scale-[0.98]";
+
+export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
   result: Result;
   fan: FanSummary;
   eraLabel: string;
   /** The birth year, when the years were chosen that way. */
   born: number | null;
+  /** The teams came from someone's link, so the words are about them. */
+  theirs: boolean;
+  links: { page: string; picture: string };
 }) {
-  const [copied, setCopied] = useState(false);
+  const say = theirs ? aboutThem : asIs;
   const [explained, setExplained] = useState(false);
   const n = Math.round(fan.index);
   const v = fanVerdict(fan);
   const titles = titleShare(fan);
-  const lines = story(result, fan, born);
+  const lines = story(result, fan, born).map(say);
   const early = earlyDays(fan, born !== null);
   const uncounted = leftOut(fan.skipped, fan.picks.map((s) => s.team));
   const { first, last } = useMemo(() => {
@@ -190,22 +200,16 @@ export function Scorecard({ result, fan, eraLabel, born }: {
   // Teams that began after the fan was born have no luck to show from before that.
   const since = born !== null && first > born ? `since ${first}` : eraLabel;
 
-  const share = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch { /* clipboard blocked: the address bar already holds the link */ }
-  };
-
   return (
-    <section aria-label="Your record" className="rounded-[16px] border border-line bg-card">
+    <section aria-label={say("Your record")} className="rounded-[16px] border border-line bg-card">
       <div className="p-6 md:p-8">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <span className="text-[13px] leading-5 text-ink-2">Fan luck, {since}</span>
-          <button type="button" onClick={share} className="-mr-2 flex h-8 items-center gap-2 rounded-[8px] px-2 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink">
-            {copied ? <Check size={16} strokeWidth={1.5} /> : <Link2 size={16} strokeWidth={1.5} />} {copied ? "Copied" : "Copy link"}
-          </button>
+          <span className="flex items-center gap-2">
+            <ShareButton path={links.page} text={`${theirs ? "This fan is" : "I’m"} luckier than ${n}% of fans. What about you?`} className={clsx(ACTION, "bg-ink text-bg")}>
+              <ShareIcon size={16} strokeWidth={1.5} /> Share
+            </ShareButton>
+          </span>
         </div>
         <div className="mt-6 grid items-end gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-12">
           <div>
@@ -226,9 +230,9 @@ export function Scorecard({ result, fan, eraLabel, born }: {
             </button>
             <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
             <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{say(early ?? v.line)}</p>
           </div>
-          <CityScale result={result} fan={fan} />
+          <CityScale result={result} fan={fan} theirs={theirs} />
         </div>
         <div className="mt-8 grid gap-x-12 gap-y-3 text-pretty text-[17px] leading-6 text-ink lg:grid-cols-3">
           {lines.map((l) => <p key={l}>{l}</p>)}
@@ -242,7 +246,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
 
       <div className="grid grid-cols-3 gap-x-6 border-t border-line px-6 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] md:px-8">
         <div className="col-span-3 md:col-span-1">
-          <Stat label="Titles" lead={titles.share} note={titles.average}>
+          <Stat label="Titles" lead={titles.share && say(titles.share)} note={titles.average}>
             <NumberFlow value={fan.titles} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />
             {fan.titles > 0 && <Pennant size={18} className="text-accent" />}
           </Stat>
@@ -264,7 +268,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
                 <Logo team={s.team} size={36} />
                 <div className="min-w-0">
                   <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
-                  {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{teamLine(s, born, result.to)}</div>}
+                  {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{say(teamLine(s, born, result.to))}</div>}
                   <div className="num text-[12px] leading-4 text-ink-3">
                     {place.replace(/^[bw]/, (c) => c.toUpperCase())} of {of} · <span className="whitespace-nowrap">{record(s.w, s.l, s.t)}<span className="max-lg:hidden"> · {pct(s.pct)}</span></span>
                   </div>

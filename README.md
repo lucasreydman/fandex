@@ -78,6 +78,8 @@ The tests replay real feed replies saved in `scripts/__fixtures__/`, so they nee
 
 ## Stack
 
-Next.js (App Router), Tailwind CSS, Motion for layout animation, NumberFlow for figures. No database and no API keys: the page is static and all scoring runs in the browser, so every control responds instantly and any view can be shared as a link.
+Next.js (App Router), Tailwind CSS, Motion for layout animation, NumberFlow for figures. No database and no API keys: the page is static and its scoring runs in the browser, so every control responds instantly.
+
+A shared result has its own page and preview picture, `/r/1990/nfl-nyj.nba-ny` (or `/r/all/...`, `/r/1980-1999/...`), made on the server by the same engine the first time it is opened and kept until the next deploy. Custom scoring stays on the `/?y=...&t=...` form, which still opens every link sent before.
 
 Not affiliated with any league or team. Logos are loaded from ESPN and belong to their owners.
