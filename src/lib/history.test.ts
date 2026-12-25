@@ -6,16 +6,19 @@ import type { Dataset, League } from "./types";
 
 const data = raw as unknown as Dataset;
 const all = compute(data, { from: 0, to: 9999, includeLive: false, weights: DEFAULT_WEIGHTS, halfLife: 0, leagues: CORE });
+// Title counts are pinned through the seasons of 2025, so that a new one never fails a test and stops the refresh.
+const pinned = compute(data, { from: 0, to: 2025, includeLive: false, weights: DEFAULT_WEIGHTS, halfLife: 0, leagues: CORE });
 const team = (name: string) => {
   const t = data.teams.find((x) => x.name === name);
   if (!t) throw new Error(`no team ${name}`);
   return t;
 };
+// Finished seasons only: in the first days of a season some clubs have not played yet.
 const years = (name: string) => {
   const t = team(name);
-  return data.leagues[t.league]!.seasons.filter((s) => s.rows[t.key]).map((s) => s.y);
+  return data.leagues[t.league]!.seasons.filter((s) => !s.live && s.rows[t.key]).map((s) => s.y);
 };
-const stat = (name: string) => all.byKey.get(team(name).key)!;
+const stat = (name: string) => pinned.byKey.get(team(name).key)!;
 
 // First season in the league (by the year it started), following official
 // lineage. NFL data starts in 1922, so the three older clubs start there.
@@ -71,10 +74,10 @@ describe("franchise histories", () => {
     }
   });
 
-  it("starts each franchise in the right season and plays every season since", () => {
+  it("starts each franchise in the right season and plays every finished season since", () => {
     const off: string[] = [];
     for (const league of Object.keys(FIRST) as League[]) {
-      const played = data.leagues[league]!.seasons.map((s) => s.y);
+      const played = data.leagues[league]!.seasons.filter((s) => !s.live).map((s) => s.y);
       for (const [name, first] of Object.entries(FIRST[league]!)) {
         const ys = years(name);
         if (ys[0] !== first) off.push(`${name} starts ${ys[0]}, expected ${first}`);
@@ -125,7 +128,7 @@ describe("franchise histories", () => {
     expect(row("Arizona Cardinals", 1944)).toEqual([0, 10]);
   });
 
-  it("counts championships the way the record books do", () => {
+  it("counts championships through 2025 the way the record books do", () => {
     expect(stat("New York Yankees").titles).toBe(27);
     expect(stat("Boston Celtics").titles).toBe(18);
     expect(stat("Los Angeles Lakers").titles).toBe(17);
@@ -140,7 +143,7 @@ describe("franchise histories", () => {
     const seattle = all.metros.find((m) => m.name === "Seattle")!;
     const sonics = seattle.teams.find((s) => s.name === "Seattle SuperSonics")!;
     expect([sonics.first, sonics.last, sonics.titles, sonics.current]).toEqual([1967, 2007, 1, false]);
-    const okc = all.metros.find((m) => m.name === "Oklahoma City")!;
+    const okc = pinned.metros.find((m) => m.name === "Oklahoma City")!;
     expect(okc.teams[0].first).toBe(2008);
     expect(okc.titles).toBe(1);
     expect(all.metros.find((m) => m.name === "Hartford")!.teams[0].name).toBe("Hartford Whalers");

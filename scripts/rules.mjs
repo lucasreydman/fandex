@@ -1,0 +1,54 @@
+// What has to be true before a league's new data replaces its old data.
+//
+// Each league is judged alone: one that breaks a rule keeps its last good copy
+// while the others ship. Everything here is a plain function of the data, so
+// the rules can be tested without a feed.
+
+export const gamesIn = (season) => Object.values(season.rows).reduce((a, r) => a + r[0] + r[1] + (r[2] ?? 0), 0);
+
+/** Problems inside one season, from rows of [key, name, wins, losses, ties]. */
+export function checkSeason(rows, { y, maxGames, recent }) {
+  const W = rows.reduce((a, r) => a + r[2], 0);
+  const L = rows.reduce((a, r) => a + r[3], 0);
+  const problems = [];
+  // Every game has one winner and one loser. Early records have a few holes, so allow a little slack there.
+  if (Math.abs(W - L) > (recent ? 1 : Math.max(2, 0.01 * W))) problems.push(`${y} has ${W} wins but ${L} losses`);
+  for (const [, name, w, l, t] of rows) {
+    if (![w, l, t].every((n) => Number.isInteger(n) && n >= 0)) problems.push(`${y} has an impossible record for ${name}`);
+    else if (w + l + t > maxGames) problems.push(`${y} has ${w + l + t} games for ${name}`);
+  }
+  const keys = rows.map((r) => r[0]).filter(Boolean);
+  if (new Set(keys).size !== keys.length) problems.push(`${y} lists a club twice`);
+  return problems;
+}
+
+/**
+ * Problems with a league's new seasons against the copy it would replace.
+ * `size` is how many clubs the latest finished season must have, and `given`
+ * holds the years whose champion comes from our own reference files, which may
+ * correct what a feed said.
+ */
+export function checkLeague(prev, next, { size, given = new Set(), names = new Map() } = {}) {
+  const problems = [];
+  const name = (key) => (key ? names.get(key) ?? key : "nobody");
+  const byYear = new Map(next.seasons.map((s) => [s.y, s]));
+  for (const old of prev?.seasons ?? []) {
+    const s = byYear.get(old.y);
+    if (!s) { problems.push(`the ${old.y} season is gone`); continue; }
+    const lost = Object.keys(old.rows).filter((k) => !s.rows[k]);
+    if (lost.length) problems.push(`${old.y} is missing ${lost.slice(0, 3).map(name).join(", ")}${lost.length > 3 ? ` and ${lost.length - 3} more` : ""}`);
+    const [before, now] = [gamesIn(old), gamesIn(s)];
+    if (!lost.length && now < before) problems.push(`${old.y} has fewer games than the last copy (${now / 2} against ${before / 2})`);
+    if (!old.live && s.live) problems.push(`${old.y} was finished and is now in progress`);
+    if (old.decided && !given.has(old.y) && (!s.decided || s.champ !== old.champ)) problems.push(`the ${old.y} champion changed from ${name(old.champ)} to ${name(s.champ)}`);
+  }
+  const done = next.seasons.filter((s) => !s.live).at(-1);
+  if (size && (!done || Object.keys(done.rows).length !== size)) problems.push(`the latest finished season has ${done ? Object.keys(done.rows).length : 0} clubs, expected ${size}`);
+  for (const s of next.seasons.slice(-2)) {
+    const rows = Object.values(s.rows);
+    if (rows.length !== s.n) continue;
+    const gap = rows.reduce((a, r) => a + r[0] - r[1], 0);
+    if (Math.abs(gap) > 1) problems.push(`${s.y} wins and losses are ${Math.abs(gap)} apart`);
+  }
+  return problems;
+}

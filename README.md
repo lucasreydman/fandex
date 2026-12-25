@@ -27,7 +27,7 @@ All of it lives in `src/lib/engine.ts`.
 
 `src/data/data.json` holds every season: MLB from 1903, NHL from 1917, NFL from 1922, NBA from 1946.
 
-- NFL, NBA and MLB standings come from ESPN's public standings feed; NHL from the league's stats API (ESPN's hockey history has seasons with playoff games mixed in).
+- NFL, NBA and MLB standings come from ESPN's public standings feed; NHL from the league's own standings (ESPN's hockey history has seasons with playoff games mixed in).
 - Champions and losing finalists are in `scripts/source/champions.json`, compiled from Wikipedia. Seasons newer than that file are read off the postseason scoreboard automatically.
 - A few old NFL seasons are missing clubs in the feed; `scripts/source/patches.json` fills them.
 - `scripts/source/patches.json` holds reference standings for the older NFL and NBA seasons, compiled from Wikipedia. ESPN's history silently omits clubs (most Baltimore Colts seasons, several Bengals seasons, the 1974 Steelers) and has a few wrong records, so where the reference covers a season it is the record and the feed is only compared against it.
@@ -56,9 +56,15 @@ Lineage follows each league's official record, and `src/lib/history.test.ts` pin
 - The AFL's 1960 to 1969 seasons count for its clubs, and the AFL title games of 1960 to 1965 count as championships. From 1966 the Super Bowl is the title.
 - Not counted: the ABA, WHA and AAFC, the Federal League of 1914 to 1915, and anything before each league's first season in the data.
 
-`pnpm data` refreshes it. Finished seasons are kept as they are and only the recent ones are refetched; every request retries; a season that fails or does not add up (wins must equal losses) keeps its last good copy; and the file is only rewritten when something actually changed. `pnpm data:full` refetches everything.
+### How it stays right
 
-A GitHub Action (`.github/workflows/refresh-data.yml`) runs this every morning, runs the tests, and commits the file only when both pass, which redeploys the site.
+`pnpm data` refreshes it. Finished seasons are kept as they are and only the recent ones are refetched; every request retries; and the file is only rewritten when something actually changed. `pnpm data:full` refetches everything.
+
+Each league is built and judged alone. `scripts/rules.mjs` refuses one whose wins and losses do not match, that has fewer games than the last copy, or that loses a season, a club or a title. A refused league keeps its last good copy and the others go out as usual. After a correction made on purpose, `node scripts/build-data.mjs --accept NHL` takes that league anyway; `--out <file>` writes somewhere else and leaves `data.json` alone.
+
+A GitHub Action (`.github/workflows/refresh-data.yml`) runs this every morning, runs the tests and the production build, and commits the file, which redeploys the site. If a league was held back the run then ends red, after the others are published.
+
+The tests replay real feed replies saved in `scripts/__fixtures__/`, so they need no network, along with days that would once have stopped every update: a title for a club whose count was pinned, an opening day when two clubs have played, a feed that refuses, a club missing from a list, and a season with fewer games than yesterday.
 
 `pnpm map` redraws the base map (`src/data/map.json`) from Natural Earth shapes.
 
