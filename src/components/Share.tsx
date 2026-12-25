@@ -110,9 +110,16 @@ export function SavePicture({ path, name, className }: { path: string; name: str
 
   const words = { idle: "Save picture", busy: "Save picture", ready: "Tap to save", failed: "Try again" }[state];
   return (
-    <button type="button" onClick={save} aria-busy={state === "busy"} className={clsx(className, state === "busy" && "opacity-50")}>
-      <Download size={16} strokeWidth={1.5} /> {words}
-    </button>
+    <span className="relative inline-flex">
+      <button type="button" onClick={save} aria-label={words} aria-busy={state === "busy"} className={clsx(className, state === "busy" && "opacity-50")}>
+        <Download size={16} strokeWidth={1.5} /> <span className="max-sm:hidden">{words}</span>
+      </button>
+      {/* A phone has room for the mark alone, so what it needs to say goes under it. */}
+      <span role="status" className="sm:hidden">
+        {state === "ready" && <Bubble align="right">Tap again to save</Bubble>}
+        {state === "failed" && <Bubble align="right">Didn’t load. Tap again</Bubble>}
+      </span>
+    </span>
   );
 }
 
