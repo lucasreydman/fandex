@@ -51,12 +51,21 @@ function std(values: number[]): { mean: number; sd: number } {
   return { mean, sd };
 }
 
+// Seasons that ended with nobody crowned: the 1904 and 1994 World Series were never played,
+// and the 1919 Stanley Cup final was called off.
+const NO_TITLE: Partial<Record<League, number[]>> = { MLB: [1904, 1994], NHL: [1918] };
+
+/** The titles won in a season: usually one, two in the early AFL years, none until it is decided. */
+export function titlesDecided(league: League, s: Season): number {
+  return s.decided && !NO_TITLE[league]?.includes(s.y) ? 1 + (s.also?.length ?? 0) : 0;
+}
+
 /** What one season adds to a franchise's totals. */
-interface Line { w: number; l: number; t: number; pct: number; z: number; k: number; surplus: number; champ: boolean; runnerUp: boolean }
+interface Line { w: number; l: number; t: number; pct: number; z: number; k: number; surplus: number; due: number; champ: boolean; runnerUp: boolean }
 type Scored = SeasonPoint & Line;
 
 /** A franchise's season as the scoring sees it, or null when it did not play. */
-function line(s: Season, key: string, draws: boolean, k: number): Line | null {
+function line(league: League, s: Season, key: string, draws: boolean, k: number): Line | null {
   const row = s.rows[key];
   if (!row) return null;
   const t = row[2] ?? 0;
@@ -69,14 +78,14 @@ function line(s: Season, key: string, draws: boolean, k: number): Line | null {
   // of 1960-65 had two championships on offer; a live season has none yet.
   const available = 1 + (s.also?.length ?? 0);
   return {
-    w: row[0], l: row[1], t, pct, z: s.sd > 0 ? (pct - 0.5) / s.sd : 0, k, champ, runnerUp,
+    w: row[0], l: row[1], t, pct, z: s.sd > 0 ? (pct - 0.5) / s.sd : 0, k, champ, runnerUp, due: titlesDecided(league, s) / s.n,
     surplus: s.decided ? k * ((champ ? 1 : 0) - available / s.n) : 0,
   };
 }
 
 /** Running totals. Only ever added to, so a span can grow a season at a time. */
 class Totals {
-  seasons = 0; w = 0; l = 0; t = 0; titles = 0; finalsLost = 0; elite = 0; dud = 0;
+  seasons = 0; w = 0; l = 0; t = 0; titles = 0; due = 0; finalsLost = 0; elite = 0; dud = 0;
   won = 0; played = 0; private zSum = 0; private kSum = 0; private surplus = 0;
   private draws: boolean;
   constructor(draws: boolean) { this.draws = draws; }
@@ -87,6 +96,7 @@ class Totals {
     this.won += p.k * (p.w + (this.draws ? p.t / 2 : 0));
     this.played += p.k * (p.w + p.l + (this.draws ? p.t : 0));
     this.zSum += p.k * p.z; this.kSum += p.k; this.surplus += p.surplus;
+    this.due += p.due;
     if (p.champ) this.titles++;
     if (p.runnerUp) this.finalsLost++;
     if (p.z >= 1) this.elite++;
@@ -135,7 +145,7 @@ function counted(data: Dataset, opts: Options, league: League) {
   if (!seasons.length) return null;
   const latest = seasons[seasons.length - 1].y;
   return {
-    seasons, draws: !!source.draws,
+    league, seasons, draws: !!source.draws,
     teams: data.teams.filter((t) => t.league === league && !(opts.excludeInactive && t.inactive)),
     weightOf: (y: number) => (opts.halfLife > 0 ? 0.5 ** ((latest - y) / opts.halfLife) : 1),
   };
@@ -170,7 +180,7 @@ export function compute(data: Dataset, opts: Options): Result {
     for (const team of source.teams) {
       const points: Scored[] = [];
       for (const s of seasons) {
-        const p = line(s, team.key, draws, weightOf(s.y));
+        const p = line(league, s, team.key, draws, weightOf(s.y));
         if (!p) continue;
         const era = eraAt(team, s.y);
         points.push({ ...p, y: s.y, live: !!s.live, as: era.name !== team.name ? era.name : undefined, metro: era.metro });
@@ -181,7 +191,7 @@ export function compute(data: Dataset, opts: Options): Result {
         totals, points,
         stat: {
           team, seasons: totals.seasons, w: totals.w, l: totals.l, t: totals.t, pct: totals.pct, won: totals.won, played: totals.played, z: 0, avgZ: totals.avgZ,
-          elite: totals.elite, dud: totals.dud, titles: totals.titles, finalsLost: totals.finalsLost,
+          elite: totals.elite, dud: totals.dud, titles: totals.titles, due: totals.due, finalsLost: totals.finalsLost,
           titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, series: points,
         },
       });
@@ -278,6 +288,7 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
   return {
     picks: chosen, skipped: skipped(result, picks), composite, index,
     titles: chosen.reduce((a, s) => a + s.titles, 0),
+    due: chosen.reduce((a, s) => a + s.due, 0),
     finalsLost: chosen.reduce((a, s) => a + s.finalsLost, 0),
     elite: chosen.reduce((a, s) => a + s.elite, 0),
     dud: chosen.reduce((a, s) => a + s.dud, 0),
@@ -308,7 +319,7 @@ export function curve(data: Dataset, opts: Options, picks: string[], minYear: nu
       if (!s) continue;
       const k = lg.weightOf(y);
       for (const team of lg.teams) {
-        const p = line(s, team.key, lg.draws, k);
+        const p = line(lg.league, s, team.key, lg.draws, k);
         if (!p) continue;
         let t = lg.totals.get(team.key);
         if (!t) lg.totals.set(team.key, (t = new Totals(lg.draws)));

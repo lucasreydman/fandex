@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import sheet from "./__fixtures__/sheet-2005.json";
-import { compute, curve, DEFAULT_WEIGHTS, summarize } from "./engine";
+import { compute, curve, DEFAULT_WEIGHTS, summarize, titlesDecided } from "./engine";
 import { CORE, LEAGUES } from "./types";
 import type { Dataset, Options } from "./types";
 
@@ -147,6 +147,36 @@ describe("the fan's totals", () => {
     const bears = since1990.byKey.get("nfl-chi")!;
     const both = summarize(since1990, ["mls-por", "nfl-chi"])!;
     expect(both.pct).toBeCloseTo((timbers.w + timbers.t / 2 + bears.w) / (timbers.w + timbers.l + timbers.t + bears.w + bears.l), 10);
+  });
+
+  it("shares out exactly the titles that were decided", () => {
+    const off: string[] = [];
+    let full = 0;
+    for (const lg of LEAGUES) for (const s of past.leagues[lg]!.seasons) {
+      const { teams } = compute(past, { ...base, from: s.y, to: s.y, leagues: [lg] });
+      const decided = titlesDecided(lg, s);
+      // Clubs that are not tracked hold the rest of the shares.
+      const due = teams.reduce((a, t) => a + t.due, 0) + ((s.n - teams.length) * decided) / s.n;
+      if (Math.abs(due - decided) > 1e-9) off.push(`${lg} ${s.y}: ${due} of ${decided}`);
+      if (teams.length !== s.n) continue;
+      full++;
+      const won = teams.reduce((a, t) => a + t.titles, 0);
+      if (won !== decided) off.push(`${lg} ${s.y}: ${won} won of ${decided}`);
+    }
+    expect(off).toEqual([]);
+    expect(full).toBeGreaterThan(350);
+  });
+
+  it("sets titles won against titles due", () => {
+    const share = (from: number, picks: string[]) => {
+      const fan = summarize(compute(past, { ...base, from }), picks)!;
+      return [fan.titles, Math.round(fan.due * 10) / 10];
+    };
+    const [won, due] = share(1985, ["nfl-buf", "nhl-buf"]);
+    expect(won).toBe(0);
+    expect(Math.round(due)).toBe(3);
+    // Through 2024-25: four Red Sox, six Patriots, two Celtics and one Bruins title.
+    expect(share(1987, ["nfl-ne", "nba-bos", "mlb-bos", "nhl-bos"])[0]).toBe(13);
   });
 
   it("keeps the best and worst year when one pick is a young club", () => {

@@ -5,7 +5,7 @@ import { Check, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verdict } from "@/lib/engine";
-import { earlyDays, leftOut } from "@/lib/story";
+import { earlyDays, leftOut, titleShare } from "@/lib/story";
 import type { FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -139,6 +139,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
 }) {
   const [copied, setCopied] = useState(false);
   const v = verdict(fan.index);
+  const titles = titleShare(fan);
   const early = earlyDays(result, born !== null);
   const uncounted = leftOut(fan.skipped, fan.picks.map((s) => s.team));
   const { first, last } = useMemo(() => {
@@ -183,7 +184,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
       </div>
 
       <div className="grid grid-cols-2 gap-x-6 border-t border-line px-6 sm:grid-cols-3 md:px-8 lg:grid-cols-5">
-        <Stat label="Titles" note={fan.titles ? `One every ${(fan.seasons / fan.titles).toFixed(fan.seasons / fan.titles >= 10 ? 0 : 1)} team seasons` : `None in ${fan.seasons} team seasons`}>
+        <Stat label="Titles" note={[titles.share, titles.average].filter(Boolean).join(". ")}>
           <NumberFlow value={fan.titles} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />
           {fan.titles > 0 && <Pennant size={18} className="text-accent" />}
         </Stat>

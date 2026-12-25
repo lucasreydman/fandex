@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, emptyCard, leftOut } from "./story";
+import { earlyDays, emptyCard, leftOut, titleShare } from "./story";
 import { LEAGUES } from "./types";
 import type { Dataset, Options } from "./types";
 
@@ -51,5 +51,19 @@ describe("teams that do not count", () => {
     expect(earlyDays(score({ from: 1970, to: 1974 }), false)).toBe("Only a few years. One title could move this a lot");
     expect(earlyDays(score({ from: 1970 }), true)).toBeNull();
     expect(earlyDays(score({ from: 2014 }), true)).toBeNull();
+  });
+});
+
+describe("titles won against titles due", () => {
+  const share = (picks: string[], from: number) => titleShare(summarize(score({ from }), picks)!);
+
+  it("says owed, about even or more than your share", () => {
+    expect(share(["nfl-buf", "nhl-buf"], 1985)).toEqual({ share: "You are owed 3", average: "An average fan over the same seasons would have seen about 3" });
+    expect(share(["nfl-ne", "nba-bos", "mlb-bos", "nhl-bos"], 1987).share).toBe("8 more than your share");
+    expect(share(["nfl-phi"], 1985).share).toBe("About what you were due");
+  });
+
+  it("says nothing about being owed before a whole title is due", () => {
+    expect(share(["nfl-buf"], 2010)).toEqual({ share: null, average: "An average fan over the same seasons would have seen less than one" });
   });
 });

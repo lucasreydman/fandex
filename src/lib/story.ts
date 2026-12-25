@@ -1,6 +1,6 @@
 import { seasonLabel } from "./engine";
 import { LEAGUES } from "./types";
-import type { League, Missing, Result, Team } from "./types";
+import type { FanSummary, League, Missing, Result, Team } from "./types";
 
 /**
  * The sentences on the card. Team names take singular and plural verbs ("the Heat",
@@ -68,4 +68,18 @@ export function earlyDays(result: Result, born: boolean): string | null {
   const years = Math.max(...spans.map((s) => s.last)) - Math.min(...spans.map((s) => s.first)) + 1;
   if (years >= EARLY_YEARS) return null;
   return `${born ? "Early days" : "Only a few years"}. One title could move this a lot`;
+}
+
+/** Titles won against what an average club would have won, in whole titles. */
+export function titleShare(fan: FanSummary): { share: string | null; average: string } {
+  const due = Math.round(fan.due);
+  const over = fan.titles - due;
+  return {
+    // Below one title nobody is owed anything yet.
+    share: fan.due < 1 && !fan.titles ? null
+      : over > 0 ? `${over} more than your share`
+      : over < 0 ? `You are owed ${-over}`
+      : "About what you were due",
+    average: `An average fan over the same seasons would have seen ${fan.due < 1 ? "less than one" : `about ${due}`}`,
+  };
 }

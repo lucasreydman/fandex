@@ -109,6 +109,8 @@ export interface TeamStat {
   elite: number;
   dud: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   titleZ: number;
   composite: number;
@@ -185,6 +187,8 @@ export interface FanSummary {
   composite: number;
   index: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   elite: number;
   dud: number;
