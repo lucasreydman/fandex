@@ -21,6 +21,7 @@ import { Seasons } from "./Seasons";
 import { Setup } from "./Setup";
 import type { SetupView } from "./Setup";
 import { TeamPicker } from "./TeamPicker";
+import { ThisSeason } from "./ThisSeason";
 import { Welcome } from "./Welcome";
 import { Tune } from "./Tune";
 import { EASE, IconButton, Logo, ThemeContext, Wordmark } from "./ui";
@@ -297,6 +298,7 @@ function Board({ state, set, picks, counted, whole }: {
         {fan ? (
           <>
             <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} />
+            <ThisSeason data={data} options={deferred} result={result} fan={fan} picks={picks} born={charted} />
             {charted && points.length > 1 && (
               <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} />
             )}
