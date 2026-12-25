@@ -151,6 +151,16 @@ function counted(data: Dataset, opts: Options, league: League) {
   };
 }
 
+/** Each franchise's latest title on record, whatever years are being scored. */
+function lastTitles(seasons: Season[]): Map<string, TeamStat["lastTitle"]> {
+  const last = new Map<string, TeamStat["lastTitle"]>();
+  for (const s of seasons) {
+    if (s.champ) last.set(s.champ, { y: s.y });
+    for (const a of s.also ?? []) if (a.champ) last.set(a.champ, { y: s.y, afl: true });
+  }
+  return last;
+}
+
 /** Why a franchise has no season that counts. */
 function whyMissing(data: Dataset, opts: Options, team: Team): Missing {
   if (opts.leagues && !opts.leagues.includes(team.league)) return { team, why: "league" };
@@ -176,6 +186,7 @@ export function compute(data: Dataset, opts: Options): Result {
     const { seasons, draws, weightOf } = source;
     span[league] = { first: seasons[0].y, last: seasons[seasons.length - 1].y, count: seasons.length };
 
+    const last = lastTitles(data.leagues[league]!.seasons);
     const rows: { stat: TeamStat; points: Scored[]; totals: Totals }[] = [];
     for (const team of source.teams) {
       const points: Scored[] = [];
@@ -192,7 +203,7 @@ export function compute(data: Dataset, opts: Options): Result {
         stat: {
           team, seasons: totals.seasons, w: totals.w, l: totals.l, t: totals.t, pct: totals.pct, won: totals.won, played: totals.played, z: 0, avgZ: totals.avgZ,
           elite: totals.elite, dud: totals.dud, titles: totals.titles, due: totals.due, finalsLost: totals.finalsLost,
-          titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, series: points,
+          titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, lastTitle: last.get(team.key) ?? null, series: points,
         },
       });
     }
@@ -261,11 +272,16 @@ export function skipped(result: Result, picks: string[]): Missing[] {
   return picks.flatMap((k) => result.missing.get(k) ?? []);
 }
 
+/** The number for a set of teams: their average, between the worst franchise and the best. */
+export function average(result: Result, teams: TeamStat[]): number {
+  return clamp(place(teams.reduce((a, s) => a + s.composite, 0) / teams.length, result.min, result.max));
+}
+
 export function summarize(result: Result, picks: string[]): FanSummary | null {
   const chosen = picks.map((k) => result.byKey.get(k)).filter((s): s is TeamStat => !!s);
   if (!chosen.length) return null;
   const composite = chosen.reduce((a, s) => a + s.composite, 0) / chosen.length;
-  const index = clamp(place(composite, result.min, result.max));
+  const index = average(result, chosen);
 
   // The year your teams were collectively at their best and worst. A team that did not play
   // counts as an average one, so a lone hot team doesn't win and a young club rules nothing out.

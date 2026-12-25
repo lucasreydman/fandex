@@ -21,7 +21,7 @@ pnpm lint && pnpm typecheck
 - **Championships** counts titles above what an average club would have won (1 in n each year), so a Cup in a six-team league is worth less than one in a 32-team league.
 - The three are blended (50 / 30 / 20 by default, adjustable in the Scoring panel), short histories are pulled toward average, and the result is put on a 0 to 100 line where the best franchise in the span is 100 and the worst is 0.
 
-All of it lives in `src/lib/engine.ts`.
+All of it lives in `src/lib/engine.ts`. The sentences on the card (who carried you, the last title, the year that stood out, titles you were due) are written in `src/lib/story.ts`.
 
 ## Data
 

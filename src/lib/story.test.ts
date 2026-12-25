@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, emptyCard, leftOut, titleShare } from "./story";
+import { earlyDays, emptyCard, leftOut, story, teamLine, teamName, titleShare } from "./story";
 import { LEAGUES } from "./types";
-import type { Dataset, Options } from "./types";
+import type { Dataset, League, Options, Team } from "./types";
 
 const full = raw as unknown as Dataset;
 // Everything through the seasons that started in 2023. The one after is kept, but still being
@@ -66,4 +66,143 @@ describe("titles won against titles due", () => {
   it("says nothing about being owed before a whole title is due", () => {
     expect(share(["nfl-buf"], 2010)).toEqual({ share: null, average: "An average fan over the same seasons would have seen less than one" });
   });
+});
+
+describe("the sentences on the card", () => {
+  const card = (born: number, picks: string[]) => {
+    const result = score({ from: born });
+    const fan = summarize(result, picks)!;
+    return { fan, result, lines: story(result, fan, born), rows: fan.picks.map((s) => teamLine(s, born)) };
+  };
+
+  it("reads well for a few known fans", () => {
+    const ny = card(1990, ["nfl-nyj", "nba-ny", "mlb-nyy", "nhl-nyr"]);
+    expect(ny.lines[0]).toMatch(/^The Yankees carried you and the Jets held you back\. Without the Jets you would be at \d+$/);
+    expect(ny.lines.slice(1)).toEqual([
+      "Last title: the Yankees in 2009, the year you turned 19",
+      "Your best year was 1994, when the Rangers went 52-24-8 and won it all",
+    ]);
+    expect(ny.rows).toEqual([
+      "Last won in the 1968 season, 22 years before you were born",
+      "Last won in 1973, 17 years before you were born",
+      "Last won in 2009, the year you turned 19",
+      "Last won in 1994, the year you turned 4",
+    ]);
+    expect(card(1985, ["nfl-buf", "nhl-buf"]).lines[1]).toBe("No team of yours has won in your lifetime. The last was the Bills in the 1965 AFL season");
+    expect(card(1980, ["mlb-sea"]).lines.slice(1)).toEqual(["Your team has never won an MLB title", "Your best year was 2001, when the Mariners went 116-46"]);
+    // The title came in the spring of the birth year, or in the Super Bowl early that year.
+    expect(card(1994, ["nhl-nyr", "nba-ny"]).lines[1]).toBe("Last title: the Rangers in 1994, the year you were born");
+    expect(card(2009, ["nfl-pit"]).lines[1]).toBe("Last title: the 2008 season, the season before you were born");
+    // Too young a club for a best year.
+    expect(card(2022, ["nhl-sea"]).lines).toHaveLength(2);
+  });
+
+  it("leaves ages out when the years were not chosen by birth", () => {
+    const result = score({});
+    const fan = summarize(result, ["mlb-nyy", "nfl-buf"])!;
+    expect(story(result, fan, null).join()).not.toMatch(/born|turned|lifetime|Your best|Your worst/);
+    expect(teamLine(fan.picks[0], null)).toBe("Last won in 2009");
+  });
+
+  it("knows when 24 teams last won", () => {
+    // Checked by hand against the record books, through the seasons that started in 2023.
+    const known: Record<string, string> = {
+      "New York Yankees": "2009", "Chicago Cubs": "2016", "Boston Red Sox": "2018", "Cleveland Guardians": "1948", "Athletics": "1989",
+      "Baltimore Orioles": "1983", "New York Knicks": "1973", "Chicago Bulls": "1998", "Philadelphia 76ers": "1983", "Boston Celtics": "2024",
+      "Oklahoma City Thunder": "1979", "Sacramento Kings": "1951", "New York Rangers": "1994", "Toronto Maple Leafs": "1967", "Boston Bruins": "2011",
+      "Montreal Canadiens": "1993", "Philadelphia Flyers": "1975", "New York Jets": "the 1968 season", "Detroit Lions": "the 1957 season",
+      "Cleveland Browns": "the 1964 season", "Buffalo Bills": "the 1965 AFL season", "Los Angeles Chargers": "the 1963 AFL season",
+      "Chicago Bears": "the 1985 season", "New England Patriots": "the 2018 season",
+    };
+    const all = new Map(score({}).teams.map((s) => [s.team.name, s]));
+    for (const [name, when] of Object.entries(known)) expect(teamLine(all.get(name)!, null), name).toBe(`Last won in ${when}`);
+    expect(teamLine(all.get("Seattle Mariners")!, null)).toBe("No MLB title yet");
+  });
+
+  it("holds up for 1,000 random fans, with every figure recounted from the data", () => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const births = Array.from({ length: 15 }, (_, i) => 1950 + i * 5);
+    const results = new Map(births.map((y) => [y, score({ from: y })]));
+    const off: string[] = [];
+    let checked = 0;
+
+    // Recounts, straight from the seasons and sharing nothing with the engine.
+    const ends = (lg: League, y: number) => (["NBA", "NHL", "PWHL"].includes(lg) ? y + 1 : y);
+    const finished = (t: Team) => data.leagues[t.league]!.seasons.filter((s) => !s.live);
+    const won = (t: Team, s: { champ?: string; also?: { champ?: string }[] }) => s.champ === t.key || !!s.also?.some((a) => a.champ === t.key);
+    const lastWin = (t: Team) => { const s = finished(t).filter((x) => won(t, x)).at(-1); return s ? ends(t.league, s.y) : null; };
+    const standing = (t: Team, born: number, year: number) => {
+      const s = finished(t).find((x) => x.y >= born && ends(t.league, x.y) === year);
+      const row = s?.rows[t.key];
+      if (!s || !row) return null;
+      const half = data.leagues[t.league]!.draws ? row[2] ?? 0 : 0;
+      return { z: ((row[0] + half / 2) / (row[0] + row[1] + half) - 0.5) / s.sd, record: row.filter((n, i) => i < 2 || n).join("-"), champ: won(t, s) };
+    };
+    const age = (year: number, born: number, nfl: boolean) =>
+      year > born ? `the year you turned ${year - born}` : year === born ? "the year you were born"
+        : year === born - 1 ? `the ${nfl ? "season" : "year"} before you were born` : `${born - year} years before you were born`;
+
+    for (let i = 0; checked < 1000 && i < 2000; i++) {
+      const born = births[Math.floor(rnd() * births.length)];
+      const result = results.get(born)!;
+      const picks = LEAGUES.filter((l) => rnd() < (["NFL", "NBA", "MLB", "NHL"].includes(l) ? 0.55 : 0.15)).map((l) => {
+        const pool = result.teams.filter((s) => s.team.league === l);
+        return pool.length ? pool[Math.floor(rnd() * pool.length)].team.key : "";
+      });
+      const fan = summarize(result, picks);
+      if (!fan) continue;
+      checked++;
+      const lines = story(result, fan, born);
+      const rows = fan.picks.map((s) => teamLine(s, born));
+      const teams = fan.picks.map((s) => s.team);
+      const text = lines.join(" | ");
+      const bad = (why: string) => off.push(`${born} ${picks.join(".")}: ${why}: ${text}`);
+      const byName = (n: string) => teams.find((t) => teamName(t, teams).toLowerCase() === n.toLowerCase())!;
+
+      if (lines.length < 2 || lines.length > 3) bad("count");
+      if (new Set(lines).size !== lines.length || lines.some((l) => !l.trim())) bad("empty or repeated");
+      if (/undefined|null|NaN|Infinity|\u2014|\.$|\.( \||$)/.test([...lines, ...rows].join(" | "))) bad("broken text");
+
+      const pull = lines[0].match(/^(.+) (?:carried you|helped you most) and (.+) held you back(?:\. Without .+ you would be at (\d+))?$/);
+      if (fan.picks.length > 1 && !pull && !lines[0].startsWith("Your teams have all had")) bad("first line");
+      if (pull) {
+        const [top, bottom] = [byName(pull[1]), byName(pull[2])];
+        const scores = fan.picks.map((s) => s.composite);
+        if (result.byKey.get(top.key)!.composite !== Math.max(...scores) || result.byKey.get(bottom.key)!.composite !== Math.min(...scores)) bad("wrong team");
+        const rest = summarize(result, teams.filter((t) => t !== bottom).map((t) => t.key))!;
+        if (pull[3] && Number(pull[3]) !== Math.round(rest.index)) bad("without");
+      }
+
+      const wins = teams.map((t) => ({ t, y: lastWin(t) })).filter((x): x is { t: Team; y: number } => x.y !== null);
+      const newest = Math.max(...wins.map((x) => x.y + (x.t.league === "NFL" ? 1 : 0)));
+      if (/never won|ever won/.test(lines[1]) !== !wins.length) bad("never");
+      if (/in your lifetime/.test(lines[1]) !== (wins.length > 0 && newest < born)) bad("lifetime");
+      if (/lifetime|ever won/.test(lines[1]) && (fan.titles || /won it all|Last title/.test(text))) bad("contradiction");
+      const said = lines[1].match(/^Last title: .*?(\d{4})( season)?, (.+)$/);
+      if (said) {
+        if (!wins.some((x) => x.y === Number(said[1]) && (x.t.league === "NFL") === !!said[2] && x.y + (said[2] ? 1 : 0) === newest)) bad("last title");
+        if (said[3] !== age(Number(said[1]), born, !!said[2])) bad("age");
+      }
+      teams.forEach((t, j) => {
+        const y = lastWin(t), nfl = t.league === "NFL";
+        const afl = nfl && !!finished(t).find((s) => s.y === y)?.also?.some((a) => a.champ === t.key);
+        const want = y === null ? `No ${t.league} title${t.inactive ? "" : " yet"}` : `Last won in ${nfl ? `the ${y} ${afl ? "AFL " : ""}season` : y}, ${age(y, born, nfl)}`;
+        if (rows[j] !== want) bad(`row ${rows[j]}, not ${want}`);
+      });
+
+      const year = lines[2]?.match(/^Your (best|worst) year was (\d{4}), when (.+) went ([\d-]+)( and won it all)?$/);
+      if (lines[2] && !year) bad("third line");
+      if (year) {
+        const s = standing(byName(year[3]), born, Number(year[2]));
+        if (!s || s.record !== year[4] || s.champ !== !!year[5]) bad("record");
+        const mean = (y: number) => teams.reduce((a, t) => a + (standing(t, born, y)?.z ?? 0), 0);
+        const every = Array.from({ length: 2025 - born }, (_, k) => born + k).filter((y) => teams.some((t) => standing(t, born, y))).map(mean);
+        const edge = year[1] === "best" ? Math.max(...every) : Math.min(...every);
+        if (Math.abs(mean(Number(year[2])) - edge) > 1e-9) bad("not the year");
+      }
+    }
+    expect(off.slice(0, 5)).toEqual([]);
+    expect(checked).toBe(1000);
+  }, 60_000);
 });

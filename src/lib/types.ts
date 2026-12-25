@@ -117,6 +117,8 @@ export interface TeamStat {
   index: number;
   rank: number;
   leagueRank: number;
+  /** The season of its latest title on record, inside the span or not. afl marks an AFL title of 1960-65. */
+  lastTitle: { y: number; afl?: boolean } | null;
   series: SeasonPoint[];
 }
 
