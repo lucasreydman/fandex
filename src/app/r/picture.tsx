@@ -4,6 +4,7 @@ import { ImageResponse } from "next/og";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { teamAccent } from "@/lib/color";
 import type { Side, SideTeam } from "@/lib/side";
+import { gap } from "@/lib/versus";
 
 /**
  * One drawing in three cuts: the wide preview a chat shows for a link, the tall picture to save,
@@ -143,6 +144,30 @@ function TallCard({ side, custom }: { side: Side; custom: boolean }) {
   );
 }
 
+function PairCard({ sides }: { sides: [Side, Side] }) {
+  const most = Math.max(...sides.map((s) => s.teams.length));
+  const size = most <= 4 ? 30 : most <= 6 ? 26 : 22;
+  return (
+    <Sheet padding={52}>
+      <Name size={36} />
+      <div style={{ ...row, alignItems: "flex-start", gap: 48 }}>
+        {sides.map((side, i) => (
+          <div key={i} style={{ ...row, alignItems: "flex-start", width: 524, gap: 28 }}>
+            <div style={{ ...col, width: 214 }}>
+              <Luck n={side.n} size={150} text={30} />
+            </div>
+            <div style={{ ...col, flex: 1, gap: 2, fontSize: size, lineHeight: 1.25 }}>
+              <div style={{ color: INK2, marginBottom: 8 }}>{side.who}</div>
+              {side.teams.map(({ team }) => <div key={team.key}>{team.name}</div>)}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 40, fontWeight: 500 }}>{gap(sides, null)}</div>
+    </Sheet>
+  );
+}
+
 /**
  * Pictures change only with the data, which comes once a day in a new deploy with an emptied cache.
  * Addresses carry the day of the data, so a day in the browser and a week in the cache are safe.
@@ -155,4 +180,5 @@ export function draw(drawing: ReactElement, size: { width: number; height: numbe
 
 export const wide = (side: Side) => draw(<WideCard side={side} />);
 export const tall = (side: Side, custom: boolean) => draw(<TallCard side={side} custom={custom} />, TALL);
+export const pair = (a: Side, b: Side) => draw(<PairCard sides={[a, b]} />);
 export const missing = () => new Response("No such fan", { status: 404, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" } });
