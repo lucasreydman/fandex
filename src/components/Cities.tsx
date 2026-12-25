@@ -7,7 +7,7 @@ import map from "@/data/map.json";
 import { heatIndex } from "@/lib/color";
 import { averageScore } from "@/lib/engine";
 import type { MetroStat, Result } from "@/lib/types";
-import { EASE, Logo, Pennant, pct } from "./ui";
+import { EASE, Logo, TitleMark, pct } from "./ui";
 
 const points = map.metros as unknown as Record<string, [number, number]>;
 const radius = (n: number) => 5 + Math.sqrt(n) * 4.5;
@@ -216,7 +216,7 @@ function CityCard({ m, total, close, onPick }: { m: MetroStat; total: number; cl
             </span>
             {s.titles > 0 && (
               <span className="num flex items-center gap-1 text-[13px] text-ink">
-                <Pennant size={10} className="text-accent" /> {s.titles}
+                <TitleMark size={10} className="text-accent" /> {s.titles}
               </span>
             )}
             <span className="num w-7 text-right text-[13px] text-ink-2">{Math.round(s.index)}</span>

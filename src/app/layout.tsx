@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, IBM_Plex_Mono } from "next/font/google";
+import { Gabarito } from "next/font/google";
 import { BOOT_SCRIPT } from "@/lib/boot";
 import "./globals.css";
 
-const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
-const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex", display: "swap" });
+const gabarito = Gabarito({ subsets: ["latin"], variable: "--font-gabarito", display: "swap" });
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://thefandex.vercel.app"),
@@ -20,8 +19,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f5f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#131312" },
+    { media: "(prefers-color-scheme: light)", color: "#dfe6ea" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1a21" },
   ],
 };
 
@@ -30,7 +29,7 @@ const themeScript = `try{var t=localStorage.getItem("fandex:theme");if(t!=="ligh
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${archivo.variable} ${plex.variable}`} suppressHydrationWarning>
+    <html lang="en" className={gabarito.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript + BOOT_SCRIPT }} />
       </head>

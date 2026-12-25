@@ -9,7 +9,7 @@ import { averageScore, standing } from "@/lib/engine";
 import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
-import { EASE, LeagueLabel, Logo, MultiToggle, Pennant, pct, record, Switch } from "./ui";
+import { EASE, LeagueLabel, Logo, MultiToggle, TitleMark, pct, record, Switch } from "./ui";
 
 /** Earlier names this franchise carried inside the span, oldest first. */
 function formerNames(s: TeamStat): string {
@@ -149,7 +149,7 @@ export function Rankings({
                 <span role="cell" className={clsx(count, "text-ink-2 max-lg:hidden")}>{s.seasons}</span>
                 <span role="cell" className={clsx(count, "text-ink")}>{pct(s.pct)}</span>
                 <span role="cell" className={clsx(count, "flex items-center justify-end gap-1 text-ink")}>
-                  {s.titles > 0 && <Pennant size={10} className="text-accent" />}
+                  {s.titles > 0 && <TitleMark size={10} className="text-accent" />}
                   {s.titles || <span className="text-ink-3">0</span>}
                 </span>
                 <span role="cell" className={clsx(count, "text-ink-2 max-md:hidden")}>{s.finalsLost}</span>

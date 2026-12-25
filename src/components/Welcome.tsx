@@ -10,14 +10,15 @@ import type { League, Team } from "@/lib/types";
 import { TeamBrowser } from "./TeamPicker";
 import type { PickerView } from "./TeamPicker";
 import { EASE, Logo, Wordmark } from "./ui";
-import { typedYear, YearEntry } from "./YearDial";
+import { typedYear, YearEntry, YearWait } from "./YearDial";
 
 const SHEET = "w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]";
 const HEIGHT = "flex h-[min(700px,calc(100dvh-32px))] flex-col";
 const BAR = "flex h-14 shrink-0 items-center justify-between border-b border-line px-6 max-sm:px-4 [@media(max-height:520px)]:h-11";
-const STEP1 = "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3";
-const ASK = "display text-[34px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]";
-const WHY = "mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden";
+const STEP1 = "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-5 text-center max-[359px]:pb-2 max-[359px]:pt-4 sm:px-10 sm:py-6 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3";
+const ASK = "display text-[27px] leading-[1.05] max-[359px]:text-[22px] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]";
+const WHY = "mx-auto mt-2 max-w-[32rem] text-balance text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden";
+const ENTRY = "mt-4 flex min-h-0 flex-1 flex-col max-[359px]:mt-2 sm:mt-5 sm:flex-none [@media(max-height:520px)]:mt-2";
 const ADDS = "Fandex adds up every season your teams have played since. ";
 const LATER = "You can switch to all time or any span of years afterwards";
 const beside = (friends: string) => `Then you’ll see your result side by side with your ${friends}`;
@@ -33,8 +34,10 @@ export function SetupWait() {
         <div className={STEP1}>
           <p className={ASK}>What year were you born</p>
           <p className={WHY}>{ADDS}<span className="boot-new">{LATER}</span><span className="boot-friend">{beside("friend’s")}</span></p>
-          <div className="mt-6 h-[76px] w-40 rounded-[8px] bg-raised" />
+          <div className={ENTRY}><YearWait /></div>
         </div>
+        {/* The room of the buttons. */}
+        <div className="h-[69px] shrink-0 sm:h-[77px]" />
         </div>
       </div>
     </div>
@@ -134,7 +137,7 @@ export function Welcome({
           <div className={STEP1}>
             <h2 className={ASK}>What year were you born</h2>
             <p className={WHY}>{ADDS}{friends ? beside(friends) : LATER}</p>
-            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none [@media(max-height:520px)]:mt-2">
+            <div className={ENTRY}>
               <YearEntry text={typed} onText={setTyped} onEnter={next} min={min} max={max} label="Birth year" />
             </div>
           </div>

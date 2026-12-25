@@ -5,10 +5,9 @@ import type { ReactNode } from "react";
 import { plain, savedPath, scoredLike, theirs } from "@/lib/share";
 import type { Side } from "@/lib/side";
 import { stored } from "@/lib/state";
-import type { Team } from "@/lib/types";
-import { Go, Percent, QUIET, Quiet } from "./bits";
+import { Go, Luck, QUIET, Quiet } from "./bits";
 import { Detail } from "./Detail";
-import { Logo } from "./ui";
+import { Horseshoe } from "./Horseshoe";
 import { Pair, SendBack } from "./Versus";
 
 /** One fan's result in the words of the card, and the one thing to do next. */
@@ -16,16 +15,13 @@ function Result({ side, who, yours, children }: { side: Side; who: string; yours
   return (
     <section aria-label="The result" className="rounded-[16px] border border-line bg-card p-6 md:p-10">
       <h1 className="text-[20px] font-medium leading-7 text-ink">{who}</h1>
-      <div aria-hidden className="mt-3 flex flex-wrap gap-1">{side.teams.map(({ team }) => <Logo key={team.key} team={team as Team} size={28} />)}</div>
       <p className="mt-2 max-w-[44rem] text-pretty text-[15px] leading-[22px] text-ink-2">{side.names}</p>
-      <div className="mt-6 grid gap-x-16 md:grid-cols-[auto_minmax(0,1fr)] md:items-end">
-        <p className="flex flex-col text-[17px] leading-6 text-ink">
-          Luckier than
-          <Percent n={side.n} className="my-3 text-[128px] md:text-[176px]" sign="text-[50px] md:text-[68px]" />
-          of fans
-        </p>
-        <div className="mt-4 md:mt-0">
-          <h2 className="text-[28px] font-medium leading-8 text-ink">{side.title}</h2>
+      <div className="mt-3 grid items-center gap-x-12 md:grid-cols-2">
+        <Horseshoe tiers={side.teams} first={side.first} last={side.last} n={side.n} className="mx-auto w-full max-w-[440px] max-md:-mx-4 max-md:w-auto max-md:max-w-none">
+          <Luck n={side.n} of={<span className="mt-[0.3em]">of fans</span>} />
+        </Horseshoe>
+        <div className="mt-3 md:mt-0">
+          <h2 className="display text-[32px] leading-9 text-ink">{side.title}</h2>
           <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{yours ? side.line : theirs(side.line)}</p>
           {side.custom && <p className="mt-1 text-[13px] leading-5 text-ink-2">With {yours ? "your" : "their"} own scoring</p>}
           <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">{children}</div>

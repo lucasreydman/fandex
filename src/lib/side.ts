@@ -12,7 +12,7 @@ const { min: MIN, max: MAX } = bounds(data);
 export const DATA_DAY = data.generatedAt.slice(0, 10);
 
 export interface SideTeam {
-  team: Pick<Team, "key" | "league" | "name" | "abbr" | "color" | "alt" | "logo" | "logoDark">;
+  team: Pick<Team, "key" | "league" | "name" | "nick" | "abbr" | "color" | "alt" | "logo" | "logoDark">;
   /** "4th best of 32 teams". */
   place: string;
   /** "Last won in 2009, the year you turned 19". */
@@ -71,10 +71,10 @@ export function side(path: string): Side | null {
     titles: fan.titles, finalsLost: fan.finalsLost, elite: fan.elite, dud: fan.dud, seasons: seasons.length,
     nicks: list(nicks.length > 4 ? [...nicks.slice(0, 3), `${nicks.length - 3} more`] : nicks), names: list(all.map((t) => t.name)),
     teams: fan.picks.map((p) => {
-      const { key, league, name, abbr, color, alt, logo, logoDark } = p.team;
+      const { key, league, name, nick, abbr, color, alt, logo, logoDark } = p.team;
       const { place, of } = standing(result, p);
       return {
-        team: { key, league, name, abbr, color, alt, logo, logoDark },
+        team: { key, league, name, nick, abbr, color, alt, logo, logoDark },
         place: `${place.replace(/^[bw]/, (c) => c.toUpperCase())} of ${of} teams`, line: teamLine(p, born, result.to), titles: p.titles,
         series: p.series.map(({ y, w, l, t, pct, z, champ, runnerUp, live, as }) => ({ y, w, l, t, pct, z, champ, runnerUp, live, as })),
       };
