@@ -7,7 +7,21 @@ const FEEDS = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 export const DAY = new Date("2026-12-24T17:00:00Z");
 
 /** Replies the tests need that the daily build does not ask for. */
-export const extraUrls = [];
+const board = (path, dates) => `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard?dates=${dates}`;
+const month = (path, m) => board(path, `${m}&limit=900`);
+export const pwhl = (view) => `https://lscluster.hockeytech.com/feed/index.php?feed=modulekit&key=446521baf8c38984&client_code=pwhl&fmt=json&view=${view}`;
+export const extraUrls = [
+  // The finals of 2024, 2025 and 2026.
+  ...[2024, 2025].map((y) => board("football/nfl", `${y}&seasontype=3&week=5`)),
+  ...[202410, 202511, 202610].map((m) => month("baseball/mlb", m)),
+  ...[202506, 202606].flatMap((m) => [month("basketball/nba", m), month("hockey/nhl", m)]),
+  ...[202412, 202512, 202612].map((m) => month("soccer/usa.1", m)),
+  ...[202411, 202511, 202611].map((m) => month("soccer/usa.nwsl", m)),
+  ...[202410, 202510, 202610].map((m) => month("basketball/wnba", m)),
+  ...[2024, 2025, 2026].flatMap((y) => ["soccer/usa.1", "soccer/usa.nwsl", "basketball/wnba"].map((p) => `https://site.api.espn.com/apis/v2/sports/${p}/standings?season=${y}`)),
+  pwhl("brackets&season_id=6"),
+  pwhl("brackets&season_id=9"),
+];
 
 /** The data as it would be with nothing fetched since 2024, so a build has to fill the rest from the replies. */
 export const stripped = (data) => ({

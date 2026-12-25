@@ -4,10 +4,10 @@
 // champions and franchise lineage compiled from Wikipedia), because the public
 // feeds are thin or missing for older seasons. A live feed, where one exists,
 // only supplies seasons newer than the reference file. Those count as in
-// progress until the reference file records how they ended.
+// progress until the feed shows a completed final, which also names the
+// champion and the runner-up. The CFL has no feed, so its file is kept by hand.
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { findFinal, pickBracket } from "./finals.mjs";
 
 export const EXTRA = {
   MLS: { label: "MLS", espn: "soccer/usa.1", draws: true },
@@ -54,29 +54,40 @@ function walk(node, out = []) {
 
 const htBase = (cfg) => `https://lscluster.hockeytech.com/feed/index.php?feed=modulekit&${cfg.hockeytech}`;
 
-const readRef = async (ROOT, league) => JSON.parse(await readFile(path.join(ROOT, "scripts", "source", "leagues", `${league}.json`), "utf8"));
-
 /** Cities that only these leagues play in. */
-export async function extraMetros(ROOT) {
+export async function extraMetros(read) {
   const out = {};
-  for (const league of Object.keys(EXTRA)) for (const [name, m] of Object.entries((await readRef(ROOT, league)).metros ?? {})) out[name] ??= m;
+  for (const league of Object.keys(EXTRA)) for (const [name, m] of Object.entries((await read(`leagues/${league}.json`)).metros ?? {})) out[name] ??= m;
   return out;
 }
 
+const DAY = 864e5;
+const isRegular = (s) => /regular/i.test(s.season_name);
+
+// When a season's regular part and its final are due, from ESPN's list of stages.
+function espnDates(d, y) {
+  const info = d.seasons?.find((s) => s.year === y);
+  const regular = info?.types?.filter((t) => /regular|sprint/i.test(t.name)).at(-1);
+  const cup = info?.types?.find((t) => /^mls cup$|championship$/i.test(t.name));
+  const ends = [info?.endDate, cup?.startDate].filter(Boolean).map((x) => new Date(x).getTime());
+  return { regularEnd: regular?.endDate, postEnd: ends.length ? new Date(Math.min(...ends)).toISOString() : undefined };
+}
+
 /** One league, start to finish. Throws when it cannot be trusted. */
-export async function buildExtraLeague(league, { ROOT, now, getJson, warn, prev, metros: { metros } }) {
+export async function buildExtraLeague(league, { read, full, now, getJson, warn, prev, metros: { metros } }) {
   const cfg = EXTRA[league];
-  const ref = await readRef(ROOT, league);
+  const ref = await read(`leagues/${league}.json`);
+  const prevSeasons = new Map((prev?.leagues?.[league]?.seasons ?? []).map((s) => [s.y, s]));
   const teams = [];
 
   // Logos, colours and abbreviations from a feed; everything else from the reference file.
   let meta = new Map();
   let htSeasons = [];
-  if (cfg.hockeytech) htSeasons = (await getJson(`${htBase(cfg)}&view=seasons`)).SiteKit.Seasons.filter((s) => /regular/i.test(s.season_name));
+  if (cfg.hockeytech) htSeasons = (await getJson(`${htBase(cfg)}&view=seasons`)).SiteKit.Seasons;
   try {
     if (cfg.espn || cfg.espnTeams) meta = await espnMeta(getJson, cfg.espn ?? cfg.espnTeams);
     if (cfg.hockeytech) {
-      const t = await getJson(`${htBase(cfg)}&view=teamsbyseason&season_id=${htSeasons[0].season_id}`);
+      const t = await getJson(`${htBase(cfg)}&view=teamsbyseason&season_id=${htSeasons.find(isRegular).season_id}`);
       for (const x of t.SiteKit.Teamsbyseason) meta.set(plain(x.name), { id: String(x.id), abbr: x.code, color: "#444444", alt: "#bbbbbb", logo: x.team_logo_url, logoDark: x.team_logo_url });
     }
   } catch (e) { warn(`${league}: team feed failed (${e.message}), keeping previous logos`); }
@@ -148,34 +159,74 @@ export async function buildExtraLeague(league, { ROOT, now, getJson, warn, prev,
   seasons.sort((a, b) => a.y - b.y);
   const lastRef = seasons.at(-1)?.y ?? 0;
 
-  // Anything newer than the reference file comes from the live feed and counts as in progress.
+  // Settles a season from its final, once there is one. Until then it says when the final was due.
+  const settle = async (s, find, { regularEnd, postEnd }) => {
+    s.postEnd = postEnd;
+    if (regularEnd && now < new Date(regularEnd)) return;
+    let hit;
+    try { hit = await find(); } catch (e) { warn(`${league} ${s.y}: champion lookup failed (${e.message})`); }
+    if (!hit) return;
+    const [champ, runnerUp] = [hit.champ, hit.runnerUp].map((id) => byFeedId.get(id)?.key);
+    if (!champ) throw new Error(`the ${s.y} final was won by a club we do not know, number ${hit.champ}`);
+    Object.assign(s, { live: undefined, postEnd: undefined, decided: true, champ, runnerUp });
+  };
+
+  // Seasons the reference file has but does not say who won, and anything newer than the file.
+  const open = seasons.filter((s) => !s.decided && s.y >= now.getUTCFullYear() - 2);
+  for (const s of open) {
+    const old = prevSeasons.get(s.y);
+    if (old?.decided && !full) Object.assign(s, { decided: true, champ: old.champ, runnerUp: old.runnerUp });
+  }
+  // A newer season that has been settled is finished, so it is not read again.
+  const kept = (y) => !full && prevSeasons.get(y)?.decided && seasons.push({ ...prevSeasons.get(y) });
+  const add = (y, rows) => {
+    if (rows.length >= 4 && rows.every((r) => r[0])) return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true })) - 1];
+    if (rows.length) warn(`${league} ${y}: live standings name clubs missing from the reference team list, season skipped`);
+  };
+
   if (cfg.espn) {
+    const standings = (y) => getJson(`https://site.api.espn.com/apis/v2/sports/${cfg.espn}/standings?season=${y}`);
+    const find = (y, dates) => () => findFinal(league, { espnPath: cfg.espn, y, feedYear: y, end: dates.postEnd ?? Date.UTC(y, 11, 31), now, getJson });
+    for (const s of open.filter((s) => !s.decided)) {
+      const dates = espnDates(await standings(s.y), s.y);
+      await settle(s, find(s.y, dates), dates);
+    }
     for (let y = lastRef + 1; y <= now.getUTCFullYear(); y++) {
-      const d = await getJson(`https://site.api.espn.com/apis/v2/sports/${cfg.espn}/standings?season=${y}`);
+      if (kept(y)) continue;
+      const d = await standings(y);
       const rows = [];
       for (const e of walk(d)) {
         const v = (n) => e.stats?.find((x) => x.name === n)?.value ?? 0;
         const w = v("wins"), l = v("losses"), t = v("ties");
         if (w + l + t > 0) rows.push([byFeedId.get(String(e.team.id))?.key ?? null, clean(e.team.displayName), w, l, t]);
       }
-      if (rows.length >= 4 && rows.every((r) => r[0])) seasons.push(pack(y, rows, cfg.draws, { live: true }));
-      else if (rows.length) warn(`${league} ${y}: live standings name clubs missing from the reference team list, season skipped`);
+      const s = add(y, rows);
+      const dates = espnDates(d, y);
+      if (s) await settle(s, find(y, dates), dates);
     }
   }
   if (cfg.hockeytech) {
-    for (const s of htSeasons) {
-      const m = /(\d{4})-\d{2}/.exec(s.season_name);
-      const y = m ? Number(m[1]) : Number(/\d{4}/.exec(s.season_name)[0]) - 1;
-      if (y <= lastRef || new Date(s.start_date) > now) continue;
-      const d = await getJson(`${htBase(cfg)}&view=statviewtype&type=standings&stat=conference&season_id=${s.season_id}`);
-      const rows = d.SiteKit.Statviewtype.filter((r) => r.team_id).map((r) => {
-        const w = Number(r.wins), l = Number(r.losses) + Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
-        return [byFeedId.get(String(r.team_id))?.key ?? null, clean(r.name), w, l, 0];
-      }).filter((r) => r[2] + r[3] > 0);
-      if (rows.length >= 4 && rows.every((r) => r[0])) seasons.push(pack(y, rows, false, { live: true }));
-      else if (rows.length) warn(`${league} ${y}: live standings name clubs missing from the reference team list, season skipped`);
+    for (const reg of htSeasons.filter(isRegular)) {
+      // "2025-26 Regular Season" and "2026 Playoffs" belong to the season that began in 2025.
+      const m = /(\d{4})-\d{2}/.exec(reg.season_name);
+      const y = m ? Number(m[1]) : Number(/\d{4}/.exec(reg.season_name)[0]) - 1;
+      let s = open.find((x) => x.y === y && !x.decided);
+      if (!s) {
+        if (y <= lastRef || new Date(reg.start_date) > now || kept(y)) continue;
+        const d = await getJson(`${htBase(cfg)}&view=statviewtype&type=standings&stat=conference&season_id=${reg.season_id}`);
+        const rows = d.SiteKit.Statviewtype.filter((r) => r.team_id).map((r) => {
+          const w = Number(r.wins), l = Number(r.losses) + Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
+          return [byFeedId.get(String(r.team_id))?.key ?? null, clean(r.name), w, l, 0];
+        }).filter((r) => r[2] + r[3] > 0);
+        s = add(y, rows);
+      }
+      if (!s) continue;
+      const cup = htSeasons.find((x) => x.season_name.startsWith(`${y + 1} Playoffs`));
+      const find = async () => cup && pickBracket((await getJson(`${htBase(cfg)}&view=brackets&season_id=${cup.season_id}`)).SiteKit?.Brackets?.rounds);
+      await settle(s, find, { regularEnd: reg.end_date, postEnd: new Date(cup ? cup.end_date : new Date(reg.end_date).getTime() + 45 * DAY).toISOString() });
     }
   }
+  for (const [y, old] of prevSeasons) if (old.live && !seasons.some((s) => s.y === y)) throw new Error(`the feed no longer has the ${y} season`);
   seasons.sort((a, b) => a.y - b.y);
 
   return { teams, data: { seasons, ...(cfg.draws ? { draws: true } : {}), ...(cfg.split ? { split: true } : {}) }, given: new Set(champs.keys()) };

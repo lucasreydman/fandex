@@ -28,13 +28,13 @@ All of it lives in `src/lib/engine.ts`.
 `src/data/data.json` holds every season: MLB from 1903, NHL from 1917, NFL from 1922, NBA from 1946.
 
 - NFL, NBA and MLB standings come from ESPN's public standings feed; NHL from the league's own standings (ESPN's hockey history has seasons with playoff games mixed in).
-- Champions and losing finalists are in `scripts/source/champions.json`, compiled from Wikipedia. Seasons newer than that file are read off the postseason scoreboard automatically.
+- Champions and losing finalists are in `scripts/source/champions.json`, compiled from Wikipedia. Seasons newer than that file are read off the postseason scoreboard automatically (`scripts/finals.mjs`).
 - A few old NFL seasons are missing clubs in the feed; `scripts/source/patches.json` fills them.
 - `scripts/source/patches.json` holds reference standings for the older NFL and NBA seasons, compiled from Wikipedia. ESPN's history silently omits clubs (most Baltimore Colts seasons, several Bengals seasons, the 1974 Steelers) and has a few wrong records, so where the reference covers a season it is the record and the feed is only compared against it.
 
 ## More leagues
 
-MLS (1996), the WNBA (1997), NWSL (2013), the PWHL (2023-24) and the CFL (1958) sit alongside the big four. Each has a reference file in `scripts/source/leagues/` holding its teams, standings, champions and franchise lineage, compiled from Wikipedia; `scripts/extra-leagues.mjs` turns those into seasons. A live feed (ESPN for MLS, WNBA and NWSL; the league's own feed for the PWHL) only adds seasons newer than the reference file, and those count as in progress until the file records how they ended. The CFL has no public feed, so it updates only when its file does.
+MLS (1996), the WNBA (1997), NWSL (2013), the PWHL (2023-24) and the CFL (1958) sit alongside the big four. Each has a reference file in `scripts/source/leagues/` holding its teams, standings, champions and franchise lineage, compiled from Wikipedia; `scripts/extra-leagues.mjs` turns those into seasons. A live feed (ESPN for MLS, WNBA and NWSL; the league's own feed for the PWHL) only adds seasons newer than the reference file. A season counts as in progress until the feed shows a completed final, which also names the champion and the runner-up, so none of these need a hand edit. The CFL has no public feed: add its season and Grey Cup to `CFL.json` each November.
 
 - In soccer a draw counts as half a win.
 - Each league is scored against its own spread, so the nine share one scale.

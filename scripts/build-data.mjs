@@ -19,6 +19,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildExtraLeague, EXTRA, extraMetros } from "./extra-leagues.mjs";
+import { findFinal } from "./finals.mjs";
 import { getJson as fetchJson, sleep } from "./get-json.mjs";
 import { checkLeague, checkSeason } from "./rules.mjs";
 
@@ -263,46 +264,6 @@ function pack(league, s, teamByName) {
   return { y: s.y, n: s.rows.length, sd: +sd.toFixed(5), live: s.live || undefined, postEnd: s.postEnd || undefined, rows };
 }
 
-const FINAL_NOTE = { NBA: /nba finals/i, NHL: /stanley cup final/i, MLB: /world series/i, NFL: /super bowl/i };
-
-// Finds the champion of a finished season from the postseason scoreboard, for
-// seasons newer than scripts/source/champions.json.
-async function detectChampion(league, season, { getJson, now, teamByEspn }) {
-  const cfg = LEAGUES[league];
-  const pick = (events) => {
-    for (const e of [...events].reverse()) {
-      const c = e.competitions?.[0];
-      if (!e.status?.type?.completed || !c) continue;
-      if (!c.notes?.some((n) => FINAL_NOTE[league].test(n.headline ?? ""))) continue;
-      if (league !== "NFL" && !c.series?.completed) continue;
-      const win = c.competitors.find((x) => x.winner);
-      const lose = c.competitors.find((x) => !x.winner);
-      if (!win || !lose) continue;
-      return {
-        champ: teamByEspn.get(`${league}:${win.team.id}`)?.key ?? null,
-        runnerUp: teamByEspn.get(`${league}:${lose.team.id}`)?.key ?? null,
-      };
-    }
-    return null;
-  };
-  const base = `https://site.api.espn.com/apis/site/v2/sports/${cfg.path}/scoreboard`;
-  if (league === "NFL") {
-    const d = await getJson(`${base}?dates=${season.y}&seasontype=3&week=5`);
-    return pick(d.events ?? []);
-  }
-  if (!season.postEnd) return null;
-  const end = new Date(season.postEnd);
-  if (now < new Date(end.getTime() - 40 * 864e5)) return null; // finals cannot have happened yet
-  for (let back = 0; back < 28; back++) {
-    const day = new Date(Math.min(end.getTime(), now.getTime()) - back * 864e5);
-    const ymd = day.toISOString().slice(0, 10).replace(/-/g, "");
-    const d = await getJson(`${base}?dates=${ymd}`);
-    const hit = pick(d.events ?? []);
-    if (hit) return hit;
-  }
-  return null;
-}
-
 // One big-four league, start to finish. Throws when it cannot be trusted.
 async function buildLeague(league, ctx) {
   const { now, prev, full, warn, log, champs } = ctx;
@@ -375,8 +336,12 @@ async function buildLeague(league, ctx) {
       if (old?.decided) { s.champ = old.champ; s.runnerUp = old.runnerUp; s.decided = true; }
       else {
         try {
-          const hit = await detectChampion(league, s, own);
-          if (hit) { s.champ = hit.champ ?? undefined; s.runnerUp = hit.runnerUp ?? undefined; s.decided = true; }
+          const hit = s.postEnd && (await findFinal(league, { espnPath: cfg.path, y: s.y, feedYear: s.y + cfg.offset, end: s.postEnd, now, getJson: ctx.getJson }));
+          if (hit) {
+            const [champ, runnerUp] = [hit.champ, hit.runnerUp].map((id) => teamByEspn.get(`${league}:${id}`)?.key);
+            if (!champ) throw new Error(`the final was won by a club we do not know, number ${hit.champ}`);
+            Object.assign(s, { champ, runnerUp, decided: true });
+          }
         } catch (e) { warn(`${league} ${s.y}: champion lookup failed (${e.message})`); }
       }
     }
@@ -392,12 +357,12 @@ async function buildLeague(league, ctx) {
  * Builds the whole data set. A league that throws or breaks a rule is listed in
  * `held` with the reason, and keeps the teams and seasons it had in `prev`.
  */
-export async function build({ prev = null, now = new Date(), full = false, accept = [], getJson = fetchJson, wait = sleep, log = console.log } = {}) {
+export async function build({ prev = null, now = new Date(), full = false, accept = [], getJson = fetchJson, read = readSource, wait = sleep, log = console.log } = {}) {
   const warnings = [];
   const warn = (m) => { warnings.push(m); log(`warn: ${m}`); };
-  const source = await readSource("metros.json");
-  const metros = { ...source, metros: { ...source.metros, ...(await extraMetros(ROOT)) } };
-  const ctx = { ROOT, prev, now, full, getJson, wait, log, warn, metros, eras: await readSource("eras.json"), champs: await readSource("champions.json") };
+  const source = await read("metros.json");
+  const metros = { ...source, metros: { ...source.metros, ...(await extraMetros(read)) } };
+  const ctx = { read, prev, now, full, getJson, wait, log, warn, metros, eras: await read("eras.json"), champs: await read("champions.json") };
   const teams = [];
   const leagues = {};
   const held = [];

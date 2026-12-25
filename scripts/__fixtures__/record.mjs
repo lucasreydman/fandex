@@ -27,13 +27,16 @@ function trim(url, d) {
     return { sports: [{ leagues: [{ teams: d.sports[0].leagues[0].teams.map((x) => ({ team: team(x.team) })) }] }] };
   }
   if (/\/standings\?season=/.test(url)) {
+    // Finished soccer and WNBA tables come from our own files; only the dates are read.
+    const datesOnly = /soccer|wnba/.test(url);
     const year = Number(/season=(\d+)/.exec(url)[1]);
     const seasons = d.seasons?.filter((s) => s.year === year).map((s) => ({ ...pick(s, ["year", "startDate", "endDate"]), types: s.types.map((t) => pick(t, ["id", "name", "startDate", "endDate"])) }));
-    return { ...table(d), seasons };
+    return { ...(datesOnly ? {} : table(d)), seasons };
   }
   if (/scoreboard/.test(url)) {
+    // A month of games is mostly ordinary ones. The last dozen hold the final and enough others to be told apart from it.
     return {
-      events: d.events?.map((e) => ({
+      events: d.events?.slice(-12).map((e) => ({
         ...pick(e, ["date", "name", "season"]), status: { type: pick(e.status.type, ["completed"]) },
         competitions: e.competitions.map((c) => ({
           notes: c.notes?.map((n) => pick(n, ["headline"])), series: c.series && pick(c.series, ["completed"]),
