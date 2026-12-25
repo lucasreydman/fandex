@@ -5,8 +5,8 @@ import clsx from "clsx";
 import { Check, ChevronDown, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { cityLuck, verdict } from "@/lib/engine";
-import { comparedWith, earlyDays, leftOut, list, story, teamLine, titleShare, verdictLine } from "@/lib/story";
+import { cityLuck, standing } from "@/lib/engine";
+import { comparedWith, earlyDays, fanVerdict, leftOut, list, story, teamLine, titleShare } from "@/lib/story";
 import type { CityLuck, FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -19,12 +19,19 @@ import { EASE, Logo, Pennant, pct, record } from "./ui";
  */
 function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
   const cities = useMemo(() => cityLuck(result, fan.picks.map((s) => s.team.league)), [result, fan.picks]);
-  // The nearest city that is not simply the fan's own.
-  const twin = useMemo(() => {
-    const home = new Set(fan.picks.map((s) => s.team.metro));
+  // How the fan's own cities would do is beside the point, so the comparison is with the others.
+  const { twin, tally } = useMemo(() => {
+    const home = new Set([...fan.picks, ...fan.skipped].map((s) => s.team.metro));
+    const others = cities.filter((c) => !home.has(c.name));
     const gap = (c: CityLuck) => Math.abs(c.index - fan.index);
-    const near = cities.filter((c) => !home.has(c.name) && gap(c) <= 5);
-    return near.length ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null;
+    const near = others.filter((c) => gap(c) <= 5);
+    const n = Math.round(fan.index);
+    const worse = others.filter((c) => Math.round(c.index) < n).length;
+    const better = others.filter((c) => Math.round(c.index) > n).length;
+    return {
+      twin: near.length ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null,
+      tally: !others.length ? null : `${worse || "No"} other ${worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
+    };
   }, [cities, fan]);
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
@@ -66,7 +73,7 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
         onPointerDown={(e) => scrub(e.clientX)}
         onPointerLeave={() => setHover(null)}
         role="img"
-        aria-label={`You are at ${Math.round(fan.index)}%, among ${cities.length} cities.${twin ? ` Closest to ${twin.name}.` : ""}`}
+        aria-label={`You are at ${Math.round(fan.index)}%, among ${cities.length} cities.${tally ? ` ${tally}.` : ""}${twin ? ` Closest to ${twin.name}.` : ""}`}
       >
         <span className="absolute inset-x-0 bottom-0 h-px bg-line-2" />
         {cities.map((m) => {
@@ -116,8 +123,8 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
           <><span className="text-ink">{active.name}</span> · {cityTeams(active)}</>
         ) : (
           <>
-            Each mark is a city’s teams in your leagues
-            {twin ? <>. You’ve lived like <span className="text-ink">{twin.name}</span></> : null}
+            {tally}
+            {twin && <>{tally && ". "}You’ve lived like <span className="text-ink">{twin.name}</span></>}
           </>
         )}
       </p>
@@ -154,7 +161,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
   const [copied, setCopied] = useState(false);
   const [explained, setExplained] = useState(false);
   const n = Math.round(fan.index);
-  const v = verdict(fan.index);
+  const v = fanVerdict(fan);
   const titles = titleShare(fan);
   const lines = story(result, fan, born);
   const early = earlyDays(fan, born !== null);
@@ -200,7 +207,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
             </button>
             <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
             <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? verdictLine(fan)}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
           </div>
           <CityScale result={result} fan={fan} />
         </div>
@@ -232,15 +239,15 @@ export function Scorecard({ result, fan, eraLabel, born }: {
           <HeatLegend />
         </div>
         <ul className="mt-4 grid gap-4">
-          {fan.picks.map((s) => (
-            <li key={s.team.key} className="grid items-center gap-x-6 gap-y-1 md:grid-cols-[300px_minmax(0,1fr)]">
+          {fan.picks.map((s) => ({ s, ...standing(result, s) })).map(({ s, place, of }) => (
+            <li key={s.team.key} className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-6 gap-y-1 md:grid-cols-[300px_minmax(0,1fr)]">
               <div className="flex min-w-0 items-center gap-3">
                 <Logo team={s.team} size={36} />
                 <div className="min-w-0">
                   <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
                   {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{teamLine(s, born)}</div>}
                   <div className="num text-[12px] leading-4 text-ink-3">
-                    Team score {Math.round(s.index)} · {record(s.w, s.l, s.t)} · {pct(s.pct)}
+                    {place.replace(/^[bw]/, (c) => c.toUpperCase())} of {of} · <span className="whitespace-nowrap">{record(s.w, s.l, s.t)} · {pct(s.pct)}</span>
                   </div>
                 </div>
               </div>

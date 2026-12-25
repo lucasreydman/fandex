@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { heatIndex } from "@/lib/color";
+import { standing } from "@/lib/engine";
 import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
@@ -15,9 +16,10 @@ function formerNames(s: TeamStat): string {
   return [...new Set(s.series.map((p) => p.as).filter(Boolean))].join(", ");
 }
 
-/** Where a team stands among all of them on a figure that is measured against its own league. */
-function standing(result: Result, s: TeamStat, by: "z" | "avgZ"): number {
-  return 1 + result.teams.filter((t) => t[by] > s[by]).length;
+/** How a team stands in its own league, on the score and on the two figures behind it. */
+function inLeague(result: Result, s: TeamStat): string {
+  const { place, of } = standing(result, s);
+  return `Against the ${of} ${s.team.league} teams: ${place} score, ${standing(result, s, "z").place} overall record, ${standing(result, s, "avgZ").place} typical season`;
 }
 
 type SortKey = "rank" | "pct" | "titles" | "finalsLost" | "seasons";
@@ -81,7 +83,7 @@ export function Rankings({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             aria-label="Search teams or cities"
-            className="w-full min-w-0 bg-transparent text-[14px] outline-none placeholder:text-ink-3"
+            className="w-full min-w-0 bg-transparent text-[16px] outline-none sm:text-[14px] placeholder:text-ink-3"
           />
         </label>
         <Switch checked={includeInactive} onChange={onIncludeInactive} label="Inactive franchises" />
@@ -168,11 +170,11 @@ export function Rankings({
                     <div role="cell" aria-colspan={COLS.length + 2}>
                       <Tape league={s.team.league} series={s.series} first={first} last={last} />
                       <p className="num mt-2 text-[12px] leading-4 text-ink-3">
-                        {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · #{s.leagueRank} in the {s.team.league} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
+                        {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
                         {formerNames(s) && <> · includes {formerNames(s)}</>}
                       </p>
                       <p className="num mt-1 text-[12px] leading-4 text-ink-3">
-                        Against its own league: #{standing(result, s, "z")} of {result.teams.length} teams for overall record, #{standing(result, s, "avgZ")} for a typical season
+                        {inLeague(result, s)}
                       </p>
                     </div>
                   </motion.div>

@@ -1,4 +1,4 @@
-import { EARLY_YEARS, endYear, fanLuck, rivals, seasonLabel, verdict } from "./engine";
+import { EARLY_YEARS, endYear, fanLuck, rivals, seasonLabel, standing, verdict } from "./engine";
 import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
 
 /**
@@ -71,28 +71,44 @@ export function earlyDays(fan: FanSummary, born: boolean): string | null {
 }
 
 /**
- * The line under the verdict. The verdict comes from the number alone, so a line that
- * claims something is used only when the fan's own seasons bear it out.
+ * The words under the number. They come from the number, but a line that claims something is used
+ * only when the fan's own seasons bear it out, and nobody without a title is told they were spoiled.
  */
-export function verdictLine(fan: FanSummary): string {
-  const { line, min } = verdict(fan.index);
+export function fanVerdict(fan: FanSummary): { title: string; line: string } {
+  const { title, line, min } = verdict(fan.index);
+  const { titles } = fan;
   const seasons = fan.picks.flatMap((s) => s.series);
-  const above = seasons.filter((p) => p.z > 0).length;
-  const below = seasons.filter((p) => p.z < 0).length;
-  const good = above > below && fan.elite > fan.dud;
+  const count = (of: typeof seasons) => ({ above: of.filter((p) => p.z > 0).length, below: of.filter((p) => p.z < 0).length });
+  const all = count(seasons);
+  const between = count(seasons.filter((p) => !p.champ));
+  const good = all.above > all.below && fan.elite > fan.dud;
+  const extra = titles - Math.round(fan.due);
+
   if (min >= 61) {
-    if (!good) return "The good years made up for the bad ones";
-    // The best line that is true, starting from the verdict's own.
-    if (min >= 95 && fan.titles && !fan.dud) return line;
-    const between = seasons.filter((p) => !p.champ);
-    const wellBetween = between.filter((p) => p.z > 0).length > between.filter((p) => p.z < 0).length;
-    return verdict(min >= 80 && fan.titles > 1 && wellBetween ? 80 : 61).line;
+    const lucky = !titles && min >= 80 ? (fan.picks.length > 1 ? "Good teams, no rings" : "Good team, no ring") : title;
+    const why = () => {
+      if (min >= 95 && titles && !fan.dud) return line;
+      if (min >= 80 && titles > 1) {
+        if (between.above > between.below) return verdict(80).line;
+        if (between.below) return "Multiple parades, and they made up for the lean years";
+      }
+      if (!good) return "The good years made up for the bad ones";
+      return titles ? verdict(61).line : "More good years than bad, and still no parade";
+    };
+    return { title: lucky, line: why() };
   }
-  // Only the line for a rough time says how the seasons went. The others are true of anyone there.
-  if (min !== 21 || (below > above && fan.dud > fan.elite)) return line;
-  if (!good) return "Some good years, not enough of them";
-  if (!fan.titles) return "Plenty of good years, no parade";
-  return fan.titles < Math.round(fan.due) ? "Plenty of good years, not enough to show for them" : "Plenty of good years, but others had more";
+  if (min >= 40) return { title, line };
+  // An unlucky fan who still saw titles is never told there was nothing.
+  if (titles > 1 && extra > 0) return { title: min >= 21 ? title : "Parades and pain", line: "You got the parades, but others had better years between them" };
+  if (min < 21) {
+    if (titles > 1) return { title, line: extra < 0 ? "You got your parades, but others got more" : "You got your parades, and a lot of losing around them" };
+    if (titles && between.below > between.above) return { title, line: "One parade, and a lot of losing around it" };
+    return { title, line };
+  }
+  if (all.below > all.above && fan.dud > fan.elite) return { title, line };
+  if (!good) return { title, line: "Some good years, not enough of them" };
+  if (!titles) return { title, line: "Plenty of good years, no parade" };
+  return { title, line: extra < 0 ? "Plenty of good years, not enough to show for them" : "Plenty of good years, but others had more" };
 }
 
 /** Titles won against what an average club would have won, in whole titles. */
@@ -128,6 +144,8 @@ function titleOrder(s: TeamStat): number {
 function ageThen(s: TeamStat, born: number): string {
   const n = titleYear(s)! - born;
   if (n > 0) return `the year you turned ${n}`;
+  // Not one of the fan's titles: only seasons that start in the birth year or later count.
+  if (n === 0 && s.lastTitle!.y < born) return "in a season that began before you were born";
   if (n === 0) return "the year you were born";
   if (n === -1 && s.team.league === "NFL") return "the season before you were born";
   return n === -1 ? "the year before you were born" : `${-n} years before you were born`;
@@ -139,12 +157,8 @@ const an = (league: League) => (/^[NM]/.test(league) ? "an" : "a");
 function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string): string {
   const [only] = fan.picks;
   if (fan.picks.length === 1) {
-    const { league } = only.team;
-    const others = rivals(result, league).filter((s) => s !== only);
-    const of = others.length + 1;
-    const rank = 1 + others.filter((s) => s.composite > only.composite).length;
-    const place = rank === 1 ? "best" : rank === of ? "worst" : `${ordinal(rank)} best`;
-    return `${sentence(name(only))} had the ${place} luck of ${of} ${league} teams`;
+    const { place, of } = standing(result, only);
+    return `${sentence(name(only))} had the ${place} luck of ${of} ${only.team.league} teams`;
   }
   const same = "Your teams have all had about the same luck";
   const order = [...fan.picks].sort((a, b) => b.composite - a.composite);
@@ -158,11 +172,6 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
   if (Math.max(...own) < 50) return `${sentence(name(bottom))} hurt you most, and none of your teams made up for it${but}`;
   const lift = `${sentence(name(top))} ${own[0] >= 75 ? "carried you" : "helped you most"}`;
   return Math.min(...own) >= 50 ? `${lift}, and none of your teams let you down` : `${lift} and ${name(bottom)} held you back${but}`;
-}
-
-function ordinal(n: number): string {
-  const teen = n % 100 > 10 && n % 100 < 14;
-  return `${n}${teen ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
 
 /** The teams whose title is the fan's most recent one. */

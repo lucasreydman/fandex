@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, leftOut, story, teamLine, teamName, titleShare, verdictLine } from "./story";
+import { earlyDays, fanVerdict, leftOut, story, teamLine, teamName, titleShare } from "./story";
 import { LEAGUES } from "./types";
 import type { Dataset, League, Options, Team } from "./types";
 
@@ -49,7 +49,7 @@ describe("teams that do not count", () => {
 });
 
 describe("the line under the verdict", () => {
-  const under = (from: number, ...picks: string[]) => verdictLine(summarize(score({ from }), picks)!);
+  const under = (from: number, ...picks: string[]) => fanVerdict(summarize(score({ from }), picks)!).line;
 
   it("claims only what the seasons show", () => {
     // One title since 2010, so no "multiple parades".
@@ -59,16 +59,32 @@ describe("the line under the verdict", () => {
     expect(under(1970, "nhl-bos")).toBe("Multiple parades, and the years between were good too");
   });
 
+  it("takes titles into account at both ends", () => {
+    const says = (picks: string[], from: number, to = 2024) => fanVerdict(summarize(score({ from, to }), picks)!);
+    // Good seasons and no title is not a charmed life.
+    expect(says(["nfl-buf"], 2018)).toEqual({ title: "Good team, no ring", line: "More good years than bad, and still no parade" });
+    // Six titles in ten years, and two poor years at the end.
+    expect(says(["nba-chi"], 1990, 1999)).toEqual({ title: "Spoiled rotten", line: "Multiple parades, and they made up for the lean years" });
+    // The made-up low end: the same fan at a different number.
+    const chicago = summarize(score({ from: 1990 }), ["nba-chi", "nhl-chi"])!;
+    expect(fanVerdict({ ...chicago, index: 12 })).toEqual({ title: "Parades and pain", line: "You got the parades, but others had better years between them" });
+    expect(fanVerdict({ ...chicago, index: 12, due: 20 })).toEqual({ title: "Suffering", line: "You got your parades, but others got more" });
+  });
+
   it("never contradicts the figures below it", () => {
     const seen = new Set<string>();
     for (const from of [1950, 1970, 1985, 1995, 2005, 2013]) {
       const result = score({ from });
       for (const a of result.teams) for (const b of [a, result.teams[(a.rank * 7) % result.teams.length]]) {
         const fan = summarize(result, [...new Set([a.team.key, b.team.key])])!;
-        const line = verdictLine(fan);
+        const { title, line } = fanVerdict(fan);
+        if (!fan.titles) expect(title).not.toMatch(/Charmed|Spoiled|Parades/);
+        if (/no ring/.test(title)) expect(fan.titles).toBe(0);
         seen.add(line);
         if (/parades/.test(line)) {
           expect(fan.titles).toBeGreaterThan(1);
+        }
+        if (/years between were good/.test(line)) {
           const between = fan.picks.flatMap((s) => s.series).filter((p) => !p.champ);
           expect(between.filter((p) => p.z > 0).length).toBeGreaterThan(between.filter((p) => p.z < 0).length);
         }
@@ -120,10 +136,20 @@ describe("the sentences on the card", () => {
     expect(card(1985, ["nfl-buf", "nhl-buf"]).lines[1]).toBe("No team of yours has won in your lifetime. The last was the Bills in the 1965 AFL season");
     expect(card(1980, ["mlb-sea"]).lines.slice(1)).toEqual(["Your team has never won an MLB title", "Your best year was 2001, when the Mariners went 116-46"]);
     // The title came in the spring of the birth year, or in the Super Bowl early that year.
-    expect(card(1994, ["nhl-nyr", "nba-ny"]).lines[1]).toBe("Last title: the Rangers in 1994, the year you were born");
+    expect(card(1994, ["nhl-nyr", "nba-ny"]).lines[1]).toBe("Last title: the Rangers in 1994, in a season that began before you were born");
     expect(card(2009, ["nfl-pit"]).lines[1]).toBe("Last title: the 2008 season, the season before you were born");
     // Too young a club for a best year.
     expect(card(2022, ["nhl-sea"]).lines).toHaveLength(2);
+  });
+
+  it("names a year with a title as the best one", () => {
+    // Their 15-1 season of 2011 was the better record, but 1929, 1962 and the rest ended in a title.
+    expect(card(1903, ["nfl-gb"]).lines[2]).toMatch(/^Your best year was \d{4}, when the Packers went .+ and won it all$/);
+  });
+
+  it("counts a bad team from the worst end", () => {
+    expect(card(1990, ["nfl-cle"]).lines[0]).toBe("The Browns had the worst luck of 32 NFL teams");
+    expect(card(1990, ["nfl-nyj"]).lines[0]).toMatch(/^The Jets had the \d+(st|nd|rd|th) worst luck of 32 NFL teams$/);
   });
 
   it("leaves ages out when the years were not chosen by birth", () => {
@@ -168,8 +194,8 @@ describe("the sentences on the card", () => {
       const half = data.leagues[t.league]!.draws ? row[2] ?? 0 : 0;
       return { z: ((row[0] + half / 2) / (row[0] + row[1] + half) - 0.5) / s.sd, record: row.filter((n, i) => i < 2 || n).join("-"), champ: won(t, s) };
     };
-    const age = (year: number, born: number, nfl: boolean) =>
-      year > born ? `the year you turned ${year - born}` : year === born ? "the year you were born"
+    const age = (year: number, born: number, nfl: boolean, early = false) =>
+      year > born ? `the year you turned ${year - born}` : year === born ? (early ? "in a season that began before you were born" : "the year you were born")
         : year === born - 1 ? `the ${nfl ? "season" : "year"} before you were born` : `${born - year} years before you were born`;
 
     for (let i = 0; checked < 1000 && i < 2000; i++) {
@@ -222,12 +248,12 @@ describe("the sentences on the card", () => {
       const said = lines[1].match(/^Last title: .*?(\d{4})( season)?, (.+)$/);
       if (said) {
         if (!wins.some((x) => x.y === Number(said[1]) && (x.t.league === "NFL") === !!said[2] && x.y + (said[2] ? 1 : 0) === newest)) bad("last title");
-        if (said[3] !== age(Number(said[1]), born, !!said[2])) bad("age");
+        if (said[3] !== age(Number(said[1]), born, !!said[2], wins.some((x) => x.y === born && ends(x.t.league, 0) === 1))) bad("age");
       }
       teams.forEach((t, j) => {
         const y = lastWin(t), nfl = t.league === "NFL";
         const afl = nfl && !!finished(t).find((s) => s.y === y)?.also?.some((a) => a.champ === t.key);
-        const want = y === null ? `No ${t.league} title${t.inactive ? "" : " yet"}` : `Last won in ${nfl ? `the ${y} ${afl ? "AFL " : ""}season` : y}, ${age(y, born, nfl)}`;
+        const want = y === null ? `No ${t.league} title${t.inactive ? "" : " yet"}` : `Last won in ${nfl ? `the ${y} ${afl ? "AFL " : ""}season` : y}, ${age(y, born, nfl, ends(t.league, 0) === 1)}`;
         if (rows[j] !== want) bad(`row ${rows[j]}, not ${want}`);
       });
 
@@ -238,7 +264,8 @@ describe("the sentences on the card", () => {
         if (!s || s.record !== year[4] || s.champ !== !!year[5]) bad("record");
         const mean = (y: number) => teams.reduce((a, t) => a + (standing(t, born, y)?.z ?? 0), 0);
         const every = Array.from({ length: 2025 - born }, (_, k) => born + k).filter((y) => teams.some((t) => standing(t, born, y))).map(mean);
-        const edge = year[1] === "best" ? Math.max(...every) : Math.min(...every);
+        const titled = Array.from({ length: 2025 - born }, (_, k) => born + k).filter((y) => teams.some((t) => standing(t, born, y)?.champ)).map(mean);
+        const edge = year[1] === "best" ? Math.max(...(titled.length ? titled : every)) : Math.min(...every);
         if (Math.abs(mean(Number(year[2])) - edge) > 1e-9) bad("not the year");
       }
     }

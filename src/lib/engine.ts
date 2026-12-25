@@ -330,6 +330,21 @@ export function rivals(result: Result, league: League): TeamStat[] {
   return current.length ? current : all;
 }
 
+/** Where a team stands among its own league's current ones, counted from the nearer end: "4th best", "3rd worst". */
+export function standing(result: Result, s: TeamStat, by: "composite" | "z" | "avgZ" = "composite"): { place: string; of: number } {
+  const others = rivals(result, s.team.league).filter((t) => t !== s);
+  const above = others.filter((t) => t[by] > s[by]).length;
+  const below = others.filter((t) => t[by] < s[by]).length;
+  const of = others.length + 1;
+  const nth = (n: number, end: string) => (n ? `${ordinal(n + 1)} ${end}` : end);
+  return { place: above < of / 2 ? nth(above, "best") : nth(below, "worst"), of };
+}
+
+function ordinal(n: number): string {
+  const teen = n % 100 > 10 && n % 100 < 14;
+  return `${n}${teen ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
 /** The number for a set of teams, one per league: the share of fans of the same leagues who had it worse. */
 export function fanLuck(result: Result, teams: TeamStat[]): number {
   return luck(teams.map((s) => s.composite), teams.map((s) => rivals(result, s.team.league).map((r) => r.composite)));
@@ -363,16 +378,19 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
 
   // The year your teams were collectively at their best and worst. A team that did not play
   // counts as an average one, so a lone hot team doesn't win and a young club rules nothing out.
+  // A year with a title beats any year without one.
   const byYear = new Map<number, number>();
+  const won = new Set<number>();
   for (const s of chosen) for (const p of s.series) {
     if (p.live) continue;
     const y = endYear(s.team.league, p.y);
+    if (p.champ) won.add(y);
     byYear.set(y, (byYear.get(y) ?? 0) + p.z / chosen.length);
   }
   let bestYear: FanSummary["bestYear"] = null;
   let worstYear: FanSummary["worstYear"] = null;
   for (const [y, z] of byYear) {
-    if (!bestYear || z > bestYear.z) bestYear = { y, z };
+    if ((!won.size || won.has(y)) && (!bestYear || z > bestYear.z)) bestYear = { y, z };
     if (!worstYear || z < worstYear.z) worstYear = { y, z };
   }
 

@@ -22,7 +22,7 @@ Each team gets a **team score**, on a line from the worst franchise in the span 
 - **Championships** (20%): titles above what an average club would have won, 1 in n each year.
 - Short histories are pulled toward average. The shares can be changed in the Scoring panel.
 
-A fan gets a different number: **the share of fans who had it worse**. "Luckier than 82% of fans" compares your teams' scores, added up, with every way to follow one current team in each of the same leagues over the same years. It is counted exactly, not sampled: ties are half, and it shows 1 to 99. An average fan lands near 50 whatever the years and leagues, and the verdicts are fixed shares of fans, with the middle fifth average. The birth-year chart, the "without the Jets" line and the city marks on the card all use this number and carry a % sign. Team and city scores never do.
+A fan gets a different number: **the share of fans who had it worse**. "Luckier than 82% of fans" compares your teams' scores, added up, with every way to follow one current team in each of the same leagues over the same years. It is counted exactly, not sampled: ties are half, and it shows 1 to 99. An average fan lands near 50 whatever the years and leagues, and the verdicts are fixed shares of fans, with the middle fifth average. The birth-year chart, the "without the Jets" line and the city marks on the card all use this number and carry a % sign. Team and city scores never do, so the card gives each team's place in its league instead ("14th best of 32"). With no title the top verdicts become "Good team, no ring".
 
 All of it lives in `src/lib/engine.ts`. The sentences on the card (who carried you, the last title, the year that stood out, titles you were due) are written in `src/lib/story.ts`.
 
