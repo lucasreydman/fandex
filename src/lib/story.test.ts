@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
-import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, fanVerdict, leftOut, story, teamLine, teamName, titleShare } from "./story";
+import { cityLuck, compute, DEFAULT_WEIGHTS, skipped, standing, summarize, teamLuck } from "./engine";
+import { earlyDays, fanVerdict, leftOut, livedLike, story, teamLine, teamName, titleShare } from "./story";
 import { LEAGUES } from "./types";
 import type { Dataset, League, Options, Team } from "./types";
 
@@ -44,6 +44,7 @@ describe("teams that do not count", () => {
     expect(early({ from: 1970 }, true, "nfl-buf")).toBeNull();
     expect(early({ from: 2014 }, true, "nfl-buf")).toBeNull();
     // A new club is early days however long ago the fan was born.
+    expect(early({ from: 1990, to: 1998 }, false, "nba-chi")).toBeNull();
     expect(early({ from: 1990 }, true, "nhl-sea")).toBe("Early days. One title could move this a lot");
   });
 });
@@ -157,6 +158,42 @@ describe("the sentences on the card", () => {
     const fan = summarize(result, ["mlb-nyy", "nfl-buf"])!;
     expect(story(result, fan, null).join()).not.toMatch(/born|turned|lifetime|Your best|Your worst/);
     expect(teamLine(fan.picks[0], null)).toBe("Last won in 2009");
+  });
+
+  it("reports the last title inside a chosen span", () => {
+    const span = (from: number, to: number, ...picks: string[]) => {
+      const result = score({ from, to });
+      const fan = summarize(result, picks)!;
+      return { last: story(result, fan, null)[1], rows: fan.picks.map((s) => teamLine(s, null, result.to)) };
+    };
+    const chicago = span(1993, 2004, "nba-chi", "mlb-chc", "nfl-chi");
+    expect(chicago.last).toBe("Last title: the Bulls in 1998");
+    expect(chicago.rows.sort()).toEqual(["Last won in 1998", "No title in these years, last won in 2016", "No title in these years, last won in the 1985 season"]);
+    expect(span(1993, 2004, "mlb-chc").last).toBe("No title in these years. The last was in 2016");
+    expect(span(1993, 2004, "mlb-chc", "nfl-chi").last).toBe("No title in these years. The last was the Cubs in 2016");
+    // The last season of the span ended the year after it.
+    expect(span(1993, 2004, "nba-sa").last).toBe("Last title: the 2004-05 season");
+  });
+
+  it("gives a lucky fan their best year, even when it is the title already told", () => {
+    expect(card(1998, ["mls-sea"]).lines[2]).toBe("Your best year was 2019, when the Sounders went 16-10-8 and won it all");
+    expect(card(1980, ["nfl-dal"]).lines[2]).toMatch(/^Your best year was 1995, when the Cowboys went 12-4 and won it all$/);
+  });
+
+  it("agrees with the marks on the card when there is one league", () => {
+    const { result, fan } = card(1998, ["mls-sea"]);
+    const marks = teamLuck(result, "MLS");
+    const better = marks.filter((m) => m.index > fan.index).length;
+    expect(standing(result, fan.picks[0]).place).toBe(better ? `${better + 1}${["st", "nd", "rd"][better] ?? "th"} best` : "best");
+    expect(marks.find((m) => m.teams[0] === fan.picks[0])!.index).toBe(fan.index);
+  });
+
+  it("names the teams of the city a fan has lived like", () => {
+    const { result } = card(2000, ["nfl-cle"]);
+    expect(livedLike(teamLuck(result, "NFL").find((m) => m.name === "Las Vegas Raiders")!, 1)).toBe("Raiders fans");
+    const city = (name: string, leagues: League[]) => livedLike(cityLuck(result, leagues).find((c) => c.name === name)!, leagues.length);
+    expect(city("Las Vegas", ["NFL", "NBA"])).toBe("Las Vegas’s Raiders fans");
+    expect(city("New York", ["NFL", "NBA", "MLB"])).toBe("fans of New York’s 6 teams");
   });
 
   it("knows when 24 teams last won", () => {

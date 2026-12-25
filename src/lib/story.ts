@@ -1,5 +1,5 @@
 import { EARLY_YEARS, endYear, fanLuck, rivals, seasonLabel, standing, verdict } from "./engine";
-import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
+import type { CityLuck, FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
 
 /**
  * The sentences on the card. Team names take singular and plural verbs ("the Heat",
@@ -54,7 +54,7 @@ export function comparedWith(result: Result, fan: FanSummary): string {
   const ways = leagues.reduce((n, l) => n * rivals(result, l).length, 1).toLocaleString("en-US");
   return leagues.length === 1
     ? `Compared with fans of all ${ways} ${leagues[0]} teams, over the same years`
-    : `Compared with everyone who could follow one of today’s teams in each of ${list(leagues.map(leagueName))}, over the same years. That makes ${ways} kinds of fan`;
+    : `Compared with everyone who could follow one of today’s teams in each of ${list(leagues.map(leagueName))}, over the same years. That makes ${ways} possible sets of teams`;
 }
 
 /** How many different years the fan's teams have played in. */
@@ -65,7 +65,8 @@ function yearsSeen(fan: FanSummary): number {
 /** A caution for a number resting on only a few years, or null. */
 export function earlyDays(fan: FanSummary, born: boolean): string | null {
   const years = yearsSeen(fan);
-  if (years >= EARLY_YEARS) return null;
+  // With several titles already, the number no longer hangs on the next one.
+  if (years >= EARLY_YEARS || fan.titles > 1) return null;
   const few = years === 1 ? "Just one year" : years === 2 ? "Just two years" : born ? "Early days" : "Only a few years";
   return `${few}. One title could move this a lot`;
 }
@@ -125,33 +126,39 @@ export function titleShare(fan: FanSummary): { share: string | null; average: st
   };
 }
 
-const titleYear = (s: TeamStat) => (s.lastTitle ? endYear(s.team.league, s.lastTitle.y) : null);
+type Title = NonNullable<TeamStat["lastTitle"]>;
 
-/** "2009", or "the 2010 season" for football, whose title game falls in the next year. */
-function titleWhen(s: TeamStat): string {
-  const year = titleYear(s);
-  return s.team.league === "NFL" ? `the ${year} ${s.lastTitle?.afl ? "AFL " : ""}season` : String(year);
+const titleYear = (s: TeamStat, t: Title) => endYear(s.team.league, t.y);
+
+/**
+ * "2009", or "the 2010 season" for football, whose title game falls in the next year.
+ * A chosen span can end before its last title was won: then "the 2004-05 season".
+ */
+function titleWhen(s: TeamStat, t: Title, to = Infinity): string {
+  const { league } = s.team;
+  const year = titleYear(s, t);
+  if (league === "NFL") return `the ${year} ${t.afl ? "AFL " : ""}season`;
+  return year > to ? `the ${seasonLabel(league, t.y)} season` : String(year);
 }
 
 /** Puts late titles last: a World Series, then that season's Super Bowl, then the next spring's finals. */
-function titleOrder(s: TeamStat): number {
-  const { y } = s.lastTitle!;
+function titleOrder(s: TeamStat, { y }: Title): number {
   if (s.team.league === "NFL") return y + 1;
   return endYear(s.team.league, y) > y ? y + 1.5 : y + 0.5;
 }
 
 /** The last title against the fan's own life. The month of a birthday is not known, so never "you were". */
-function ageThen(s: TeamStat, born: number): string {
-  const n = titleYear(s)! - born;
+function ageThen(s: TeamStat, t: Title, born: number): string {
+  const n = titleYear(s, t) - born;
   if (n > 0) return `the year you turned ${n}`;
   // Not one of the fan's titles: only seasons that start in the birth year or later count.
-  if (n === 0 && s.lastTitle!.y < born) return "in a season that began before you were born";
+  if (n === 0 && t.y < born) return "in a season that began before you were born";
   if (n === 0) return "the year you were born";
   if (n === -1 && s.team.league === "NFL") return "the season before you were born";
   return n === -1 ? "the year before you were born" : `${-n} years before you were born`;
 }
 
-const an = (league: League) => (/^[NM]/.test(league) ? "an" : "a");
+export const an = (league: League) => (/^[NM]/.test(league) ? "an" : "a");
 
 /** Who helped and who hurt, or how a lone team ranks. */
 function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string): string {
@@ -174,30 +181,36 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
   return Math.min(...own) >= 50 ? `${lift}, and none of your teams let you down` : `${lift} and ${name(bottom)} held you back${but}`;
 }
 
-/** The teams whose title is the fan's most recent one. */
-function latest(fan: FanSummary): TeamStat[] {
-  const won = fan.picks.filter((s) => s.lastTitle);
-  const newest = Math.max(...won.map(titleOrder));
-  return won.filter((s) => titleOrder(s) === newest);
+/** The teams whose title is the fan's most recent one. For a chosen span, one won in it comes first. */
+function latest(fan: FanSummary, born: number | null): { s: TeamStat; t: Title; here: boolean }[] {
+  const here = born === null && fan.picks.some((s) => s.lastTitleHere);
+  const won = fan.picks.flatMap((s) => { const t = here ? s.lastTitleHere : s.lastTitle; return t ? [{ s, t, here }] : []; });
+  const newest = Math.max(...won.map(({ s, t }) => titleOrder(s, t)));
+  return won.filter(({ s, t }) => titleOrder(s, t) === newest);
 }
 
-/** How long it has been. Counts every title on record, not only the years chosen. */
-function wait(fan: FanSummary, born: number | null, name: (s: TeamStat) => string): string {
+/** How long it has been. A fan's wait counts every title on record, so one from before they were born still shows. */
+function wait(result: Result, fan: FanSummary, born: number | null, name: (s: TeamStat) => string): string {
   const one = fan.picks.length === 1 ? fan.picks[0] : null;
-  const last = latest(fan);
+  const last = latest(fan, born);
   if (!last.length) return one ? `Your team has never won ${an(one.team.league)} ${one.team.league} title` : "No team of yours has ever won a title in these leagues";
-  const when = titleWhen(last[0]);
-  const who = list(last.map(name));
+  const [{ s, t, here }] = last;
+  const when = titleWhen(s, t, here ? result.to : undefined);
+  const who = list(last.map((x) => name(x.s)));
+  if (born === null) {
+    const title = one ? when : `${who} in ${when}`;
+    return here ? `Last title: ${title}` : `No title in these years. The last was ${one ? "in " : ""}${title}`;
+  }
   // The Super Bowl of the season before is played in the birth year, so it may well be in their lifetime.
-  const reach = last[0].team.league === "NFL" ? 1 : 0;
-  if (born !== null && titleYear(last[0])! + reach < born) {
+  const reach = s.team.league === "NFL" ? 1 : 0;
+  if (titleYear(s, t) + reach < born) {
     return one ? `Your team has not won in your lifetime. The last title was in ${when}`
       : `No team of yours has won in your lifetime. The last was ${who} in ${when}`;
   }
-  return `Last title: ${one ? when : `${who} in ${when}`}${born === null ? "" : `, ${ageThen(last[0], born)}`}`;
+  return `Last title: ${one ? when : `${who} in ${when}`}, ${ageThen(s, t, born)}`;
 }
 
-/** The fan's best year, or the worst when that stands out more or the best is the title already told. */
+/** The fan's best year. For anyone not lucky, the worst when that stands out more or the best is the title already told. */
 function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => string): string | null {
   const { bestYear: best, worstYear: worst } = fan;
   if (!best || !worst) return null;
@@ -214,7 +227,8 @@ function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => s
     const { w, l, t, champ } = star.p;
     return `${born === null ? "The" : "Your"} ${good ? "best" : "worst"} year was ${y}, when ${name(star.s)} went ${w}-${l}${t ? `-${t}` : ""}${champ ? " and won it all" : ""}`;
   };
-  const told = latest(fan).some((s) => titleYear(s) === best.y);
+  if (best.z > 0 && verdict(fan.index).min >= 61) return tell(best.y, true);
+  const told = latest(fan, born).some(({ s, t }) => titleYear(s, t) === best.y);
   if (best.z > 0 && !told && best.z >= -worst.z) return tell(best.y, true);
   if (worst.z < 0) return tell(worst.y, false);
   return best.z > 0 && !told ? tell(best.y, true) : null;
@@ -224,11 +238,20 @@ function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => s
 export function story(result: Result, fan: FanSummary, born: number | null): string[] {
   const teams = [...fan.picks.map((s) => s.team), ...fan.skipped.map((m) => m.team)];
   const name = (s: TeamStat) => teamName(s.team, teams);
-  return [weight(result, fan, name), wait(fan, born, name), standout(fan, born, name)].filter((l): l is string => !!l);
+  return [weight(result, fan, name), wait(result, fan, born, name), standout(fan, born, name)].filter((l): l is string => !!l);
 }
 
 /** One team's last title, for its own row. */
-export function teamLine(s: TeamStat, born: number | null): string {
-  if (!s.lastTitle) return `No ${s.team.league} title${s.team.inactive ? "" : " yet"}`;
-  return `Last won in ${titleWhen(s)}${born === null ? "" : `, ${ageThen(s, born)}`}`;
+export function teamLine(s: TeamStat, born: number | null, to?: number): string {
+  const { lastTitle: last, lastTitleHere: here } = s;
+  if (!last) return `No ${s.team.league} title${s.team.inactive ? "" : " yet"}`;
+  if (born !== null) return `Last won in ${titleWhen(s, last)}, ${ageThen(s, last, born)}`;
+  return here ? `Last won in ${titleWhen(s, here, to)}` : `No title in these years, last won in ${titleWhen(s, last)}`;
+}
+
+/** Whose life the fan's was closest to, by team: "Raiders fans", "Denver’s Broncos and Nuggets fans". */
+export function livedLike({ name, teams }: CityLuck, leagues: number): string {
+  const nicks = list(teams.map((s) => s.team.nick));
+  if (leagues === 1) return `${nicks} fans`;
+  return teams.length > 4 ? `fans of ${name}’s ${teams.length} teams` : `${name}’s ${nicks} fans`;
 }

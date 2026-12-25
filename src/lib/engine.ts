@@ -154,7 +154,7 @@ function counted(data: Dataset, opts: Options, league: League) {
   };
 }
 
-/** Each franchise's latest title on record, whatever years are being scored. */
+/** Each franchise's latest title in these seasons. */
 function lastTitles(seasons: Season[]): Map<string, TeamStat["lastTitle"]> {
   const last = new Map<string, TeamStat["lastTitle"]>();
   for (const s of seasons) {
@@ -190,6 +190,7 @@ export function compute(data: Dataset, opts: Options): Result {
     span[league] = { first: seasons[0].y, last: seasons[seasons.length - 1].y, count: seasons.length };
 
     const last = lastTitles(data.leagues[league]!.seasons);
+    const here = lastTitles(seasons);
     const rows: { stat: TeamStat; points: Scored[]; totals: Totals }[] = [];
     for (const team of source.teams) {
       const points: Scored[] = [];
@@ -206,7 +207,7 @@ export function compute(data: Dataset, opts: Options): Result {
         stat: {
           team, seasons: totals.seasons, w: totals.w, l: totals.l, t: totals.t, pct: totals.pct, won: totals.won, played: totals.played, z: 0, avgZ: totals.avgZ,
           elite: totals.elite, dud: totals.dud, titles: totals.titles, due: totals.due, finalsLost: totals.finalsLost,
-          titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, lastTitle: last.get(team.key) ?? null, series: points,
+          titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, lastTitle: last.get(team.key) ?? null, lastTitleHere: here.get(team.key) ?? null, series: points,
         },
       });
     }
@@ -267,7 +268,7 @@ export function compute(data: Dataset, opts: Options): Result {
 
   const byKey = new Map(stats.map((s) => [s.team.key, s]));
   const missing = new Map(data.teams.filter((t) => !byKey.has(t.key)).map((t) => [t.key, whyMissing(data, opts, t)]));
-  return { teams: stats, byKey, missing, metros, min, max, span };
+  return { to: opts.to, teams: stats, byKey, missing, metros, min, max, span };
 }
 
 /** The picked teams that are not part of the number. */
@@ -370,6 +371,13 @@ export function cityLuck(result: Result, leagues: League[]): CityLuck[] {
     });
     return { name, teams, index: luck(mine, own.map((l) => pools.get(l)!.map((s) => s.composite))) };
   }).sort((a, b) => b.index - a.index);
+}
+
+/** The same for a fan of one league, team by team, so that two teams in one city are not blended. */
+export function teamLuck(result: Result, league: League): CityLuck[] {
+  return rivals(result, league)
+    .map((s) => ({ name: s.team.name, teams: [s], index: fanLuck(result, [s]) }))
+    .sort((a, b) => b.index - a.index);
 }
 
 export function summarize(result: Result, picks: string[]): FanSummary | null {

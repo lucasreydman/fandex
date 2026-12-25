@@ -120,6 +120,8 @@ export interface TeamStat {
   leagueRank: number;
   /** The season of its latest title on record, inside the span or not. afl marks an AFL title of 1960-65. */
   lastTitle: { y: number; afl?: boolean } | null;
+  /** The latest one won in the years being scored. */
+  lastTitleHere: TeamStat["lastTitle"];
   series: SeasonPoint[];
 }
 
@@ -173,6 +175,8 @@ export interface Missing {
 }
 
 export interface Result {
+  /** The last year chosen. */
+  to: number;
   teams: TeamStat[];
   byKey: Map<string, TeamStat>;
   /** Every franchise that is not in teams. */
@@ -202,7 +206,7 @@ export interface FanSummary {
   worstYear: { y: number; z: number } | null;
 }
 
-/** A city on the card's row: its own teams in the fan's leagues, and the number a fan of them would have. */
+/** A mark on the card's row: a city and its teams in the fan's leagues, or one team, with the number a fan of them would have. */
 export interface CityLuck {
   name: string;
   teams: TeamStat[];
