@@ -8,6 +8,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
 import { bounds, compute, curveSteps, seasonLabel, summarize } from "@/lib/engine";
+import { cameFrom, oldLink, shareLinks } from "@/lib/share";
 import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
 import type { Picks, State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
@@ -67,6 +68,12 @@ export function App() {
   const [setup, setSetup] = useState<SetupView>("line");
   const view = hasTeams(state) ? setup : "full";
 
+  /** The friend whose result the visitor came from, and whether the setup should now lead back to them. */
+  const [friend, setFriend] = useState<string | null>(null);
+  const [back, setBack] = useState(false);
+  // A link can hold two fans, each with a slash in the path.
+  const friends = friend && friend.split("/").length > 2 ? "friends’" : "friend’s";
+
   /** What this browser's saved copy says, so it is only written when the visitor changes something. */
   const written = useRef("");
 
@@ -75,12 +82,21 @@ export function App() {
   useLayoutEffect(() => {
     const kept = stored();
     const session = open(window.location.search, kept ?? null, defaults(MAX), data, MIN, MAX);
+    // Somebody else's result has a page of its own. One with nothing to count yet stays here, where the card says why.
+    const seen = visible(session);
+    const page = kept === undefined ? null : oldLink(window.location.search, session);
+    if (page && (!hasTeams(seen) || summarize(compute(data, toOptions(seen, MIN, MAX)), Object.values(seen.picks).filter((k): k is string => !!k)))) {
+      return window.location.replace(page);
+    }
     written.current = serialize(session, MAX);
     dispatch({ type: "open", session });
     /* eslint-disable react-hooks/set-state-in-effect */
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     // A first visit with no shared link gets the short setup; a shared link shows what was shared.
     if (kept === null && !hasView(window.location.search)) setWelcome(true);
+    // "What's yours?" on a friend's result leads here, to the setup for anyone who has no teams yet.
+    const vs = cameFrom(window.location.search);
+    if (vs) { setFriend(vs); if (!hasTeams(visible(session))) setWelcome(true); }
     setOwn(JSON.stringify(toOptions(visible(session), MIN, MAX)) !== DEFAULT || hasTeams(visible(session)));
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -110,12 +126,20 @@ export function App() {
     return () => clearTimeout(t);
   }, [session, ready]);
 
+  // Set up, and saved first: on to the two results side by side.
+  useEffect(() => {
+    if (!back || !friend || !hasTeams(session.mine)) return;
+    save(session, MAX);
+    window.location.replace(`/r/${friend}`);
+  }, [back, friend, session]);
+
   const set = useCallback((patch: Partial<State>) => dispatch({ type: "edit", patch }), []);
 
   const finishWelcome = (finished: boolean) => {
     setWelcome(false);
     // Closing the setup counts as a visit, so it does not come back; from a link, it leads back to the link.
     if (!finished) { save(session, MAX); dispatch({ type: "link" }); }
+    if (finished && friend) setBack(true);
     if (finished) { setSetup("line"); window.scrollTo({ top: 0, behavior: "instant" }); }
   };
 
@@ -190,16 +214,21 @@ export function App() {
                 />
               </div>
             )}
+            {friend && !back && (!hasTeams(state) ? (
+              <p className="pt-4 text-[15px] leading-6 text-ink-2">Pick your teams to see them next to your {friends}</p>
+            ) : (
+              <p className="pt-4 text-[15px] leading-6"><a href={`/r/${friend}`} className="font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink">See it next to your {friends}</a></p>
+            ))}
             {!ready && <Waiting />}
             <div className="boot-page">
-            <Setup view={view} onView={setSetup} state={state} teams={data.teams} intro={intro}>
+            <Setup view={view} onView={setSetup} state={state} teams={data.teams} intro={intro} theirs={session.showing === "link"}>
               <YearDial state={state} set={set} min={MIN} max={MAX} allTimeNote={allTimeNote} />
               <TeamPicker teams={data.teams} leagues={AVAILABLE} picks={state.picks} onChange={pick} />
             </Setup>
 
             {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them. */}
             <div className="boot-years">
-            <Board key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} />
+            <Board key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} theirs={session.showing === "link"} />
             </div>
             </div>
           </main>
@@ -253,7 +282,7 @@ function useCurve(key: (Pick<Options, "leagues" | "weights" | "halfLife" | "incl
 }
 
 /** Everything worked out from the years and teams: the result, then the tabs. */
-function Board({ state, set, picks, counted, whole }: {
+function Board({ state, set, picks, counted, whole, theirs }: {
   state: State;
   set: (patch: Partial<State>) => void;
   picks: string[];
@@ -261,6 +290,8 @@ function Board({ state, set, picks, counted, whole }: {
   counted: League[];
   /** True for the page as sent, which arrives with everything on it. */
   whole: boolean;
+  /** The teams came from someone's link, so the words are about them. */
+  theirs: boolean;
 }) {
   const options = useMemo(() => toOptions(state, MIN, MAX), [state]);
   const deferred = useDeferredValue(options);
@@ -296,9 +327,9 @@ function Board({ state, set, picks, counted, whole }: {
       <div id="card" className="grid scroll-mt-20 gap-6">
         {fan ? (
           <>
-            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} />
+            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} theirs={theirs} links={shareLinks(state)} />
             {charted && points.length > 1 && (
-              <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} />
+              <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} theirs={theirs} />
             )}
           </>
         ) : (
