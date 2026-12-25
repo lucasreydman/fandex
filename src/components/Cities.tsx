@@ -57,13 +57,16 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
   const close = home ? nearest(result.metros, home[0], home[1]).filter((n) => n.m !== shown && n.d * scale < TIGHT).map((n) => n.m) : [];
 
   const spot = active && points[active.name];
-  const text = active ? `${active.name} · ${Math.round(active.index)}` : "";
+  const text = active ? `${active.name} · city score ${Math.round(active.index)}` : "";
   const fontSize = 13 / scale;
   // Half the label's width, near enough to keep it inside the map at either edge.
   const half = text.length * fontSize * 0.29 + 4;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <p className="text-pretty text-[13px] leading-5 text-ink-2 lg:col-span-2">
+        City score, from 0 to 100, counting every team a city has had in these years{mine.size > 0 && ". Not the % on your card, which is how many fans had it worse"}
+      </p>
       <div className="min-w-0">
         <div className="overflow-hidden rounded-[16px] border border-line bg-card">
           <svg
@@ -128,7 +131,6 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
             Charmed
           </span>
           <span>Bigger circle, more teams</span>
-          <span>A city’s score counts every team it has had in these years, not only yours</span>
           {mine.size > 0 && (
             <span className="flex items-center gap-2">
               <span className="size-3 rounded-full border-[1.5px] border-accent" /> Your cities

@@ -90,7 +90,10 @@ export function Rankings({
         {rows.length !== result.teams.length && <span className="num ml-auto text-[12px] text-ink-3 max-sm:hidden">{rows.length} of {result.teams.length} teams</span>}
       </div>
 
-      <div className="mt-4" role="table" aria-label="Team rankings">
+      <p className="mt-4 text-pretty text-[13px] leading-5 text-ink-2">
+        Team score, from 0 for the worst team in these years to 100 for the best{picks.length > 0 && ". Not the % on your card, which is how many fans had it worse"}
+      </p>
+      <div className="mt-2" role="table" aria-label="Team rankings">
         <div role="rowgroup" className="sticky top-14 z-10">
           <div role="row" className={clsx(GRID, "h-10 border-b border-line-2 bg-bg px-2 text-[12px] text-ink-3")}>
             <span role="columnheader" className="text-right">#</span>
