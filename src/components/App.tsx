@@ -12,6 +12,7 @@ import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, sto
 import type { Picks, State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
 import type { Dataset, League } from "@/lib/types";
+import { uncounted } from "@/lib/uncounted";
 import { Curve } from "./Curve";
 import { LinkBar } from "./LinkBar";
 import { Rankings } from "./Rankings";
@@ -236,6 +237,9 @@ function Board({ state, set, picks, counted, whole }: {
   const result = useMemo(() => compute(data, deferred), [deferred]);
   const fan = useMemo(() => summarize(result, picks), [result, picks]);
 
+  // Teams can be picked and still give no number, such as in a year with no finished season yet.
+  const empty = fan ? null : uncounted(data, picks, deferred);
+
   // The result is painted first. The chart and the tabs, which take longer, follow right behind it.
   const rest = useDeferredValue(true, whole);
 
@@ -274,8 +278,13 @@ function Board({ state, set, picks, counted, whole }: {
         ) : (
           <section className="flex flex-col items-start gap-6 rounded-[16px] border border-line bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
             <div>
-              <h2 className="text-[20px] font-medium leading-7 text-ink">Pick a team to get your number</h2>
-              <p className="mt-1 text-[15px] text-ink-2">One is enough. Add a team in each league you follow for the full picture</p>
+              <h2 className="text-[20px] font-medium leading-7 text-ink">{empty?.title ?? "Pick a team to get your number"}</h2>
+              <p className="mt-1 text-[15px] text-ink-2">{empty?.line ?? "One is enough. Add a team in each league you follow for the full picture"}</p>
+              {empty?.year && state.mode === "birth" && (
+                <button type="button" onClick={() => set({ year: empty.year })} className="mt-4 h-11 rounded-[10px] bg-ink px-5 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 active:scale-[0.98]">
+                  Try {empty.year}
+                </button>
+              )}
             </div>
             {top && bottom && (
               <div className="flex flex-wrap gap-x-10 gap-y-4">
