@@ -41,6 +41,26 @@ export const STAGES = {
       return d;
     },
   },
+  /** One win of the finished 2025 NFL season moves from the Bills to the Dolphins. */
+  swappedWin: {
+    stage: (url, d) => {
+      if (/nfl\/standings\?season=2025/.test(url)) {
+        const add = (name, stat, n) => { row(d, name).stats.find((s) => s.name === stat).value += n; };
+        add("Buffalo Bills", "wins", -1);
+        add("Buffalo Bills", "losses", 1);
+        add("Miami Dolphins", "wins", 1);
+        add("Miami Dolphins", "losses", -1);
+      }
+      return d;
+    },
+  },
+  /** The finished 2026 baseball season gains a win that nobody lost. */
+  extraWin: {
+    stage: (url, d) => {
+      if (/mlb\/standings\?season=2026/.test(url)) row(d, "New York Yankees").stats.find((s) => s.name === "wins").value += 1;
+      return d;
+    },
+  },
   /** Two NBA clubs lose a game they had already played. */
   fewerGames: {
     stage: (url, d) => {

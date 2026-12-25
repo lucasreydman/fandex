@@ -63,11 +63,13 @@ Lineage follows each league's official record, and `src/lib/history.test.ts` pin
 
 Each league is built and judged alone. `scripts/rules.mjs` refuses one whose wins and losses do not match, that has fewer games than the last copy, or that loses a season, a club or a title. A refused league keeps its last good copy and the others go out as usual. When you have looked and the numbers are right, `node scripts/build-data.mjs --accept NHL` takes that league anyway, unless a record cannot be read or a club is listed twice; `--out <file>` writes somewhere else and leaves `data.json` alone.
 
+A season that is over and has its champion keeps its records. If a feed changes one later, the site keeps its own, the rest of the league still updates, and an issue says which clubs differ. `--accept` takes the change here too. NFL, NBA and MLB seasons from 2005 are also checked against the original spreadsheet, so correct `src/lib/__fixtures__/sheet-2005.json` in the same commit. Changes to our own reference files need no `--accept`.
+
 A GitHub Action (`.github/workflows/refresh-data.yml`) runs this every morning, runs the tests and the production build, and commits the file, which redeploys the site. If a league was held back the run then ends red, after the others are published.
 
 After each run `scripts/check-fresh.mjs` looks for leagues that have gone quiet: results that have stood still for four days while the scoreboard shows games, a season under way that the site does not have, a finished season with no champion ten days after its final, a club nobody knows, a club without a logo, and each December the CFL season to add by hand. `scripts/tell-owner.mjs` keeps one GitHub issue open per league with a problem and closes it once it is gone. Run by hand it only prints what it would do.
 
-The tests replay real feed replies saved in `scripts/__fixtures__/`, so they need no network, along with days that would once have stopped every update: a title for a club whose count was pinned, an opening day when two clubs have played, a feed that refuses, a club missing from a list, and a season with fewer games than yesterday.
+The tests replay real feed replies saved in `scripts/__fixtures__/`, so they need no network, along with days that would once have stopped every update: a title for a club whose count was pinned, an opening day when two clubs have played, a feed that refuses, a club missing from a list, a season with fewer games than yesterday, and a finished season whose records changed.
 
 `pnpm map` redraws the base map (`src/data/map.json`) from Natural Earth shapes.
 

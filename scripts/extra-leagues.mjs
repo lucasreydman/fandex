@@ -279,5 +279,5 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
   for (const [y, old] of prevSeasons) if (old.live && !seasons.some((s) => s.y === y)) throw new Error(`the feed no longer has the ${y} season`);
   seasons.sort((a, b) => a.y - b.y);
 
-  return { teams, data: { seasons, ...(cfg.draws ? { draws: true } : {}), ...(cfg.split ? { split: true } : {}) }, given: new Set(champs.keys()) };
+  return { teams, data: { seasons, ...(cfg.draws ? { draws: true } : {}), ...(cfg.split ? { split: true } : {}) }, given: new Set(champs.keys()), ours: new Set(Object.keys(ref.seasons).map(Number)) };
 }

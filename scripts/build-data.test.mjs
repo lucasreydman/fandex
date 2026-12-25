@@ -65,6 +65,20 @@ describe("each league stands alone", () => {
     if (prev !== today) expect(moved(r.data)).toEqual([league]); // the others caught up with today
   });
 
+  it.each([
+    ["swappedWin", "NFL", 2025, /^the feed changed the finished 2025 season \((Buffalo Bills|Miami Dolphins) [\d-]+ against [\d-]+, (Buffalo Bills|Miami Dolphins) [\d-]+ against [\d-]+\), and the site kept its own records$/],
+    ["extraWin", "MLB", 2026, /^the feed changed the finished 2026 season \(New York Yankees [\d-]+ against [\d-]+\), and the site kept its own records$/],
+  ])("%s leaves the finished season alone, says so, and every league still moves", async (name, league, y, text) => {
+    const r = await run(behind(), STAGES[name]);
+    expect(r.held).toEqual([]);
+    expect(moved(r.data)).toEqual([]); // all caught up with today, that league's own new results included
+    expect(r.notes).toEqual([{ league, text: expect.stringMatching(text) }]);
+    const yes = await run(today, STAGES[name], { accept: [league] });
+    expect(yes.notes).toEqual([]);
+    expect(moved(yes.data)).toEqual([league]);
+    expect(season(yes.data, league, y).rows).not.toEqual(season(today, league, y).rows);
+  });
+
   it("takes a league that breaks a rule when told to", async () => {
     const r = await run(today, STAGES.fewerGames, { accept: ["NBA"] });
     expect(r.held).toEqual([]);

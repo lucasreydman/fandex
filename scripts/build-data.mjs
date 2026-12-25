@@ -7,6 +7,8 @@
 //  - Every request retries with backoff.
 //  - Each league is built and checked alone (scripts/rules.mjs). One that fails
 //    keeps its last good copy and is reported as held back; the others ship.
+//  - A season that is over and has its champion keeps its records, whatever the
+//    feed says later. A change is reported and waits for --accept.
 //
 // Usage: node scripts/build-data.mjs [--full] [--check]
 //   --out <file>     write somewhere else, leaving data.json alone
@@ -21,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { buildExtraLeague, EXTRA, extraMetros } from "./extra-leagues.mjs";
 import { findFinal } from "./finals.mjs";
 import { getJson as fetchJson, sleep } from "./get-json.mjs";
-import { checkLeague, checkSeason, resultsDay, stampMoved, unusable } from "./rules.mjs";
+import { checkLeague, checkSeason, resultsDay, rewritten, stampMoved, unusable } from "./rules.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "src", "data", "data.json");
@@ -362,7 +364,7 @@ async function buildLeague(league, ctx) {
     seasons.push(s);
   }
   if (unmatched.size) log(`${league} clubs with no current franchise: ${[...unmatched].map(([k, n]) => `${k}×${n}`).join(", ")}`);
-  return { teams, data: { seasons }, size: cfg.size, given: new Set(champByYear.keys()) };
+  return { teams, data: { seasons }, size: cfg.size, given: new Set(champByYear.keys()), ours: new Set(Object.keys(PATCHES[league] ?? {}).map(Number)) };
 }
 
 /**
@@ -388,6 +390,11 @@ export async function build({ prev = null, now = new Date(), full = false, accep
     try {
       const r = await (LEAGUES[league] ? buildLeague(league, ctx) : buildExtraLeague(league, ctx));
       const names = new Map([...oldTeams, ...r.teams].map((t) => [t.key, t.name]));
+      for (const { season, old: was, text } of rewritten(old, r.data, { ...r, names })) {
+        if (accept.includes(league)) { warn(`${league}: accepted although ${text}`); continue; }
+        Object.assign(season, { n: was.n, sd: was.sd, rows: was.rows });
+        note(league, `${text}, and the site kept its own records`);
+      }
       const problems = checkLeague(old, r.data, { ...r, names });
       if (problems.length && !accept.includes(league)) throw new Error(problems.join("; "));
       for (const p of problems) warn(`${league}: accepted although ${p}`);

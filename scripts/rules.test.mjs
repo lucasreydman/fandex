@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLeague, checkSeason } from "./rules.mjs";
+import { checkLeague, checkSeason, rewritten } from "./rules.mjs";
 
 const league = (...seasons) => ({ seasons });
 const done = { y: 2025, n: 2, sd: 0.1, decided: true, champ: "a", rows: { a: [6, 4], b: [4, 6] } };
@@ -21,6 +21,14 @@ describe("rules", () => {
 
   it("lets our own reference files correct a champion", () => {
     expect(checkLeague(league(done), league({ ...done, champ: "b" }), { given: new Set([2025]) })).toEqual([]);
+  });
+
+  it("spots a finished season whose records changed, unless our own files changed it", () => {
+    const next = league({ ...done, rows: { b: [5, 5], a: [5, 5] } }, { ...live, rows: { a: [3, 1], b: [1, 3] } });
+    expect(rewritten(league(done, live), next).map((c) => c.text)).toEqual(["the feed changed the finished 2025 season (a 5-5 against 6-4, b 5-5 against 4-6)"]);
+    expect(rewritten(league(done, live), next, { ours: new Set([2025]) })).toEqual([]);
+    expect(rewritten(league(done), league({ ...done, rows: { b: [4, 6], a: [6, 4] } }))).toEqual([]);
+    expect(rewritten(league(done), league({ ...done, n: 3 }))).toHaveLength(1);
   });
 
   it("refuses a season that does not add up", () => {

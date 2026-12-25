@@ -28,6 +28,28 @@ export function checkSeason(rows, { y, maxGames, recent }) {
 }
 
 /**
+ * Seasons that were over, with a champion, whose records the feed has since
+ * changed, as [{ season, old, text }]. `ours` holds the years whose records come
+ * from our own reference files, which may correct them.
+ */
+export function rewritten(prev, next, { ours = new Set(), names = new Map() } = {}) {
+  const byYear = new Map(next.seasons.map((s) => [s.y, s]));
+  const record = (s, key) => s.rows[key]?.map((n) => n || 0).join("-") ?? "nothing";
+  const out = [];
+  for (const old of prev?.seasons ?? []) {
+    const season = byYear.get(old.y);
+    if (!season || old.live || !old.decided || ours.has(old.y)) continue;
+    const off = [...new Set([...Object.keys(old.rows), ...Object.keys(season.rows)])].filter((k) => record(old, k) !== record(season, k));
+    if (!off.length && old.n === season.n) continue;
+    const what = off.slice(0, 3).map((k) => `${names.get(k) ?? k} ${record(season, k)} against ${record(old, k)}`);
+    if (off.length > 3) what.push(`and ${off.length - 3} more`);
+    if (!off.length) what.push(`${season.n} clubs against ${old.n}`);
+    out.push({ season, old, text: `the feed changed the finished ${old.y} season (${what.join(", ")})` });
+  }
+  return out;
+}
+
+/**
  * Problems with a league's new seasons against the copy it would replace.
  * `size` is how many clubs the latest finished season must have, and `given`
  * holds the years whose champion comes from our own reference files, which may
