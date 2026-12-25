@@ -2,7 +2,7 @@
 
 import { Minus, Plus } from "lucide-react";
 import { motion } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useScrub } from "./scrub";
 import type { BirthYear } from "@/lib/types";
@@ -12,6 +12,10 @@ const H = 220;
 const PAD = { l: 42, r: 8, t: 12, b: 28 };
 /** The second birthday starts a generation before yours. */
 const GENERATION = 30;
+/** The chart goes back this many years, to the oldest fans about, unless an older year is asked for. */
+const LIFETIME = 90;
+/** With no more than this between the best and worst years, in points, no year is worth naming. */
+const FLAT = 3;
 
 /** Kinds of mark, shared by the rows and the chart so one explains the other. */
 const MARK = {
@@ -26,7 +30,7 @@ const MARK = {
  * or tap on it moves the second year. It never touches your own.
  */
 export function Curve({
-  points, current, index, titleYears,
+  points: every, current, index, titleYears,
 }: {
   points: BirthYear[];
   current: number;
@@ -40,6 +44,9 @@ export function Curve({
   const [hover, setHover] = useState<number | null>(null);
   // Follows your year, a generation back, until you set it.
   const [chosen, setChosen] = useState<number | null>(null);
+  const fade = useId();
+  const oldest = Math.min((every.at(-1)?.y ?? 0) - LIFETIME, current, chosen ?? current);
+  const points = every.filter((p) => p.y >= oldest);
   const drawable = points.length > 1;
 
   // Drawn at its real size, so the labels are the same size on a phone as on a desk.
@@ -75,11 +82,13 @@ export function Curve({
   const hov = hover == null ? undefined : byYear.get(hover);
   // A birth year with next to no history behind it is never the luckiest or unluckiest.
   const ranked = points.filter((p) => p.settled);
-  const until = ranked.at(-1)?.y ?? max;
-  // When your own year is as good as any, it is the one to name.
-  const top = ranked.length ? ranked.reduce((a, p) => (p.index > a.index ? p : a)) : null;
-  const best = top && you?.settled && Math.round(you.index) === Math.round(top.index) ? you : top;
-  const worst = ranked.length ? ranked.reduce((a, p) => (p.index < a.index ? p : a)) : null;
+  const until = ranked.at(-1)?.y ?? min;
+  // Of years that read the same the latest is named, and your own before any other.
+  const top = ranked.length ? ranked.reduce((a, p) => (Math.round(p.index) >= Math.round(a.index) ? p : a)) : null;
+  const worst = ranked.length ? ranked.reduce((a, p) => (Math.round(p.index) <= Math.round(a.index) ? p : a)) : null;
+  const [low, high] = [worst, top].map((p) => Math.round(p?.index ?? 0));
+  const flat = high - low <= FLAT;
+  const best = flat ? null : top && you?.settled && Math.round(you.index) === high ? you : top;
   const titles = (y: number) => titleYears.filter((t) => t >= y).length;
 
   // Year labels as close together as they can sit without touching.
@@ -87,6 +96,11 @@ export function Curve({
   const step = [10, 20, 40, 50].find((n) => n * perYear >= 48) ?? 50;
   const ticks: number[] = [];
   for (let y = Math.ceil(min / step) * step; y <= max; y += step) ticks.push(y);
+
+  const recent = until < max ? `. Years after ${until} are too short to call` : "";
+  const summary = !worst ? "Too few seasons to call a luckiest year"
+    : flat ? `It hardly matters when you were born: ${low === high ? `${high}%` : `${low}% to ${high}%`} every year${until < max ? ` up to ${until}` : ""}`
+    : `Unluckiest year to be born: ${worst.y} (${low}%)${recent}`;
 
   return (
     <section aria-label="Luck by birth year" className="rounded-[16px] border border-line bg-card p-6 md:p-8">
@@ -98,7 +112,7 @@ export function Curve({
           <span className="display text-[28px] text-ink">{current}</span>
         </Row>
         <Row mark="other" label="Someone born" score={other.index} titles={titles(other.y)}>
-          <YearField value={other.y} min={min} max={max} onChange={setChosen} />
+          <YearField value={other.y} min={every[0].y} max={max} onChange={setChosen} />
         </Row>
         {best && <Row mark="best" label="Luckiest, born" score={best.index} titles={titles(best.y)}>
           <span className="display text-[28px] text-ink">{best.y}</span>
@@ -110,9 +124,14 @@ export function Curve({
         className="mt-6 cursor-crosshair touch-pan-y select-none"
         {...scrub}
         role="img"
-        aria-label={`Fan luck by birth year from ${min} to ${max}.${best && worst ? ` Highest for ${best.y}, lowest for ${worst.y}.` : ""}`}
+        aria-label={`Fan luck by birth year from ${min} to ${max}.${best && worst ? ` Highest for ${best.y}, lowest for ${worst.y}.` : ""} ${summary}`}
       >
         <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} className="block max-w-full overflow-visible">
+          {/* The line fades out where the years are too recent to count. */}
+          <linearGradient id={fade} gradientUnits="userSpaceOnUse" x1={0} x2={width} y1={0} y2={0}>
+            <stop offset={x(until) / width} stopColor="var(--text)" />
+            <stop offset={x(until) / width} stopColor="var(--text)" stopOpacity="0.3" />
+          </linearGradient>
           {[0, 50, 100].map((v) => (
             <g key={v}>
               <line x1={PAD.l} x2={width - PAD.r} y1={yy(v)} y2={yy(v)} stroke="var(--line)" strokeDasharray={v === 50 ? "0" : "2 4"} />
@@ -123,11 +142,11 @@ export function Curve({
             <text key={y} x={Math.min(x(y), width - 15)} y={H - 6} textAnchor="middle" className="num" fontSize="12" fill="var(--text-3)">{y}</text>
           ))}
           <motion.path
-            // A new width is a redraw, not a change worth animating.
-            key={width}
+            // A new width or first year is a redraw, not a change worth animating.
+            key={`${width} ${min}`}
             d={d}
             fill="none"
-            stroke="var(--text)"
+            stroke={`url(#${fade})`}
             strokeWidth="1.75"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -144,7 +163,7 @@ export function Curve({
         </svg>
       </div>
       <p className="num mt-2 min-h-10 text-[13px] leading-5 md:min-h-5 text-ink-2">
-        {hov ? <>Born {hov.y}: luckier than {Math.round(hov.index)}% of fans</> : !worst ? <>Too few seasons to call a luckiest year</> : <>Unluckiest year to be born: {worst.y} ({Math.round(worst.index)}%){until < max && `. Years after ${until} are too short to call`}</>}
+        {hov ? <>Born {hov.y}: luckier than {Math.round(hov.index)}% of fans</> : summary}
       </p>
     </section>
   );
