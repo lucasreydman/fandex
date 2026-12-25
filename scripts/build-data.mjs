@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { buildExtraLeague, EXTRA, extraMetros } from "./extra-leagues.mjs";
 import { findFinal } from "./finals.mjs";
 import { getJson as fetchJson, sleep } from "./get-json.mjs";
-import { checkLeague, checkSeason } from "./rules.mjs";
+import { checkLeague, checkSeason, resultsDay, stampMoved } from "./rules.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "src", "data", "data.json");
@@ -390,7 +390,7 @@ export async function build({ prev = null, now = new Date(), full = false, accep
       if (problems.length && !accept.includes(league)) throw new Error(problems.join("; "));
       for (const p of problems) warn(`${league}: accepted although ${p}`);
       teams.push(...r.teams);
-      leagues[league] = r.data;
+      leagues[league] = stampMoved(old, r.data, now, prev && resultsDay(new Date(prev.generatedAt)));
       const { seasons } = r.data;
       log(`${league}: ${r.teams.length} teams, ${seasons.length} seasons, ${seasons[0].y}-${seasons.at(-1).y}${seasons.at(-1).live ? " (live)" : ""}`);
     } catch (e) {

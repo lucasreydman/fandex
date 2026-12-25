@@ -65,6 +65,8 @@ Each league is built and judged alone. `scripts/rules.mjs` refuses one whose win
 
 A GitHub Action (`.github/workflows/refresh-data.yml`) runs this every morning, runs the tests and the production build, and commits the file, which redeploys the site. If a league was held back the run then ends red, after the others are published.
 
+After each run `scripts/check-fresh.mjs` looks for leagues that have gone quiet: results that have stood still for four days while the scoreboard shows games, a season under way that the site does not have, a finished season with no champion ten days after its final, a club nobody knows, and each December the CFL season to add by hand. `scripts/tell-owner.mjs` keeps one GitHub issue open per league with a problem and closes it once it is gone. Run by hand it only prints what it would do.
+
 The tests replay real feed replies saved in `scripts/__fixtures__/`, so they need no network, along with days that would once have stopped every update: a title for a club whose count was pinned, an opening day when two clubs have played, a feed that refuses, a club missing from a list, and a season with fewer games than yesterday.
 
 `pnpm map` redraws the base map (`src/data/map.json`) from Natural Earth shapes.

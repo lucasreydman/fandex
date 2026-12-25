@@ -52,3 +52,21 @@ export function checkLeague(prev, next, { size, given = new Set(), names = new M
   }
   return problems;
 }
+
+/** The last day whose results a run can hold in full: yesterday, by North American time. */
+export const resultsDay = (now) => new Date(now.getTime() - 29 * 36e5).toISOString().slice(0, 10);
+
+/**
+ * Marks each season in progress with `asOf`, the day its results last moved. It
+ * changes only when games were added, so a feed that stops shows as a date that
+ * stands still. A season that ends keeps its last date.
+ */
+export function stampMoved(prev, next, now, prevDay) {
+  const before = new Map((prev?.seasons ?? []).map((s) => [s.y, s]));
+  for (const s of next.seasons) {
+    const old = before.get(s.y);
+    if (!s.live && !old?.live && !old?.asOf) continue;
+    s.asOf = old && gamesIn(old) === gamesIn(s) ? old.asOf ?? prevDay : resultsDay(now);
+  }
+  return next;
+}
