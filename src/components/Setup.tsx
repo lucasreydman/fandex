@@ -49,7 +49,7 @@ export function Setup({
   return (
     <section aria-label="Your years and teams" className={full ? "pb-12 pt-12 lg:pt-16" : "pb-6 pt-6 sm:pt-8"}>
       {/* Takes the focus when the first-visit setup closes, so the next Tab goes on from here. */}
-      <h1 id="headline" tabIndex={-1} className={clsx("display scroll-mt-20 text-ink outline-none", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>{full ? "Every season, one scale" : "How lucky a fan you’ve been"}</h1>
+      <h1 id="headline" tabIndex={-1} className={clsx("display scroll-mt-20 text-ink outline-none", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>{full ? "How lucky a fan are you" : "How lucky a fan you’ve been"}</h1>
       {full ? (
         <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">{intro}</p>
       ) : (
