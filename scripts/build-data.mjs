@@ -101,10 +101,19 @@ const stat = (entry, ...names) => {
 
 const readSource = async (name) => JSON.parse(await readFile(path.join(ROOT, "scripts", "source", name), "utf8"));
 
-// The clubs of one big-four league, as the feed lists them today.
-async function loadTeams(league, { getJson, metros, eras }) {
+// The clubs of one big-four league, as the feed lists them today. A club we have published
+// before keeps its key, whatever the feed abbreviates it to now: saved picks and shared links hold it.
+async function loadTeams(league, { getJson, metros, eras, prev }) {
   const cfg = LEAGUES[league];
   const teams = [];
+  const known = new Map((prev?.teams ?? []).filter((t) => t.league === league).map((t) => [t.espnId, t.key]));
+  const taken = new Set(known.values());
+  const newKey = (abbr) => {
+    let key = `${league}-${abbr}`.toLowerCase();
+    while (taken.has(key)) key += "x";
+    taken.add(key);
+    return key;
+  };
   const d = await getJson(`https://site.api.espn.com/apis/site/v2/sports/${cfg.path}/teams?limit=100`);
   const list = d.sports[0].leagues[0].teams.map((x) => x.team).filter((t) => t.isActive && !t.isAllStar);
   if (list.length !== cfg.size) throw new Error(`the feed lists ${list.length} clubs, expected ${cfg.size}`);
@@ -115,7 +124,7 @@ async function loadTeams(league, { getJson, metros, eras }) {
     const logo = t.logos?.find((l) => l.rel?.includes("default"))?.href ?? t.logos?.[0]?.href;
     const logoDark = t.logos?.find((l) => l.rel?.includes("dark") && !l.rel.includes("scoreboard"))?.href ?? logo;
     teams.push({
-      key: `${league}-${t.abbreviation}`.toLowerCase(),
+      key: known.get(String(t.id)) ?? newKey(t.abbreviation),
       espnId: String(t.id),
       league,
       name,
@@ -311,6 +320,7 @@ async function buildLeague(league, ctx) {
         if (recent || old) throw new Error(problems.join("; "));
         warn(`${league} ${y}: ${problems.join("; ")} - accepted with a gap`);
       }
+      if (recent) for (const r of s.rows) if (!r[0]) ctx.note(league, `the ${y} table lists ${r[1]}, a club we do not know`);
       for (const r of s.rows) if (!r[0]) unmatched.set(r[1], (unmatched.get(r[1]) ?? 0) + 1);
       return pack(league, s, teamByName);
     } catch (e) {
@@ -356,13 +366,16 @@ async function buildLeague(league, ctx) {
 /**
  * Builds the whole data set. A league that throws or breaks a rule is listed in
  * `held` with the reason, and keeps the teams and seasons it had in `prev`.
+ * `notes` are things a person should look at that hold nothing back.
  */
 export async function build({ prev = null, now = new Date(), full = false, accept = [], getJson = fetchJson, read = readSource, wait = sleep, log = console.log } = {}) {
   const warnings = [];
   const warn = (m) => { warnings.push(m); log(`warn: ${m}`); };
+  const notes = [];
+  const note = (league, text) => { notes.push({ league, text }); log(`note: ${league}: ${text}`); };
   const source = await read("metros.json");
   const metros = { ...source, metros: { ...source.metros, ...(await extraMetros(read)) } };
-  const ctx = { read, prev, now, full, getJson, wait, log, warn, metros, eras: await read("eras.json"), champs: await read("champions.json") };
+  const ctx = { read, prev, now, full, getJson, wait, log, warn, note, metros, eras: await read("eras.json"), champs: await read("champions.json") };
   const teams = [];
   const leagues = {};
   const held = [];
@@ -392,7 +405,7 @@ export async function build({ prev = null, now = new Date(), full = false, accep
 
   const body = { teams, metros: metros.metros, leagues };
   const changed = !prev || JSON.stringify({ teams: prev.teams, metros: prev.metros, leagues: prev.leagues }) !== JSON.stringify(body);
-  return { data: { generatedAt: now.toISOString(), warnings, ...body }, changed, held };
+  return { data: { generatedAt: now.toISOString(), warnings, ...body }, changed, held, notes };
 }
 
 async function main() {
@@ -400,10 +413,10 @@ async function main() {
   const value = (name) => (flag(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
   const out = value("--out") ? path.resolve(value("--out")) : DATA;
   const prev = existsSync(DATA) ? JSON.parse(await readFile(DATA, "utf8")) : null;
-  const { data, changed, held } = await build({ prev, full: flag("--full"), accept: (value("--accept") ?? "").toUpperCase().split(",") });
+  const { data, changed, held, notes } = await build({ prev, full: flag("--full"), accept: (value("--accept") ?? "").toUpperCase().split(",") });
   const missing = held.filter((h) => !data.leagues[h.league]);
   if (missing.length) throw new Error(`nothing to publish for ${missing.map((h) => h.league).join(", ")}`);
-  if (value("--report")) await writeFile(value("--report"), JSON.stringify({ at: data.generatedAt, held }));
+  if (value("--report")) await writeFile(value("--report"), JSON.stringify({ at: data.generatedAt, held, notes }));
   if (flag("--check") || (!changed && out === DATA)) console.log(changed ? "changes found (not written)" : "no changes, file left as is");
   else {
     await mkdir(path.dirname(out), { recursive: true });

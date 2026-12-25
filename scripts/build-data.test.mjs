@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { DAY, replay, stripped } from "./__fixtures__/replay.mjs";
 import { STAGES } from "./__fixtures__/stages.mjs";
 import { build, nhlClub } from "./build-data.mjs";
+import { findMetro } from "./extra-leagues.mjs";
 import { gamesIn } from "./rules.mjs";
 
 const saved = JSON.parse(readFileSync(new URL("../src/data/data.json", import.meta.url), "utf8"));
@@ -68,6 +69,53 @@ describe("each league stands alone", () => {
     const r = await run(today, STAGES.fewerGames, { accept: ["NBA"] });
     expect(r.held).toEqual([]);
     expect(gamesIn(season(r.data, "NBA", 2026))).toBe(902);
+  });
+});
+
+describe("clubs keep their ids", () => {
+  it("keeps the Packers' seasons, titles and links when the feed abbreviates them differently", async () => {
+    const stage = (url, d) => {
+      if (/nfl\/teams/.test(url)) d.sports[0].leagues[0].teams.find((x) => x.team.abbreviation === "GB").team.abbreviation = "GNB";
+      return d;
+    };
+    const { data, held } = await run(today, { stage });
+    expect(held).toEqual([]);
+    expect(data.teams.find((t) => t.name === "Green Bay Packers")).toMatchObject({ key: "nfl-gb", abbr: "GNB" });
+    const played = data.leagues.NFL.seasons.filter((s) => s.y <= 2025 && s.rows["nfl-gb"]);
+    expect(played).toHaveLength(104);
+    expect(played.filter((s) => s.champ === "nfl-gb")).toHaveLength(13);
+  });
+
+  it("adds the four clubs that joined the PWHL in 2026", async () => {
+    const s = season(today, "PWHL", 2026);
+    expect(s).toMatchObject({ live: true, n: 12 });
+    expect(Object.keys(s.rows)).toHaveLength(12);
+    const added = ["pwhl-det", "pwhl-ham", "pwhl-sj", "pwhl-vgs"].map((k) => today.teams.find((t) => t.key === k)).map((t) => [t.name, t.nick, t.metro]);
+    expect(added).toEqual([
+      ["Detroit Clutch", "Clutch", "Detroit"], ["Hamilton Havoc", "Havoc", "Hamilton"],
+      ["San Jose Sea Lions", "Sea Lions", "SF Bay Area"], ["Vegas Vanguards", "Vanguards", "Las Vegas"],
+    ]);
+  });
+
+  it("ships the season without a club it cannot place, and says so", async () => {
+    const stage = (url, d) => {
+      if (/view=teamsbyseason/.test(url)) Object.assign(d.SiteKit.Teamsbyseason.find((t) => t.code === "DET"), { city: "Gotham", name: "Gotham Clutch" });
+      return d;
+    };
+    const r = await run(stripped(saved), { stage });
+    expect(r.held).toEqual([]);
+    expect(r.notes).toEqual([{ league: "PWHL", text: "the 2026 table lists Detroit Clutch, a club we could not place in a city" }]);
+    expect(season(r.data, "PWHL", 2026).n).toBe(12);
+    expect(Object.keys(season(r.data, "PWHL", 2026).rows)).toHaveLength(11);
+    expect(r.data.teams.some((t) => t.name.endsWith("Clutch"))).toBe(false);
+  });
+
+  it("places a new club by its city, or by how its name starts", () => {
+    const metros = { ...JSON.parse(readFileSync(new URL("source/metros.json", import.meta.url), "utf8")) };
+    expect(findMetro({ city: "Vegas", name: "Vegas Vanguards" }, metros)).toBe("Las Vegas");
+    expect(findMetro({ city: "Montréal", name: "Montréal Victoire" }, metros)).toBe("Montreal");
+    expect(findMetro({ city: "New York City FC", name: "New York City FC" }, metros)).toBe("New York");
+    expect(findMetro({ city: "Boise", name: "Boise Bears" }, metros)).toBeUndefined();
   });
 });
 

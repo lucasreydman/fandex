@@ -13,9 +13,11 @@ const stat = (name: string) => all.teams.find((s) => s.team.name === name)!;
 
 describe("leagues beyond the big four", () => {
   it("has data for every one, and every team has played", () => {
+    const live = compute(data, { from: 0, to: 9999, includeLive: true, weights: DEFAULT_WEIGHTS, halfLife: 0 });
     for (const league of MORE) {
       expect(data.leagues[league]?.seasons.length, league).toBeGreaterThan(0);
-      for (const t of data.teams.filter((x) => x.league === league)) expect(all.byKey.has(t.key), t.name).toBe(true);
+      // A new club may still be in its first season.
+      for (const t of data.teams.filter((x) => x.league === league)) expect(live.byKey.has(t.key), t.name).toBe(true);
     }
   });
 

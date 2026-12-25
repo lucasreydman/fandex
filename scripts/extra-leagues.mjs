@@ -8,6 +8,7 @@
 // champion and the runner-up. The CFL has no feed, so its file is kept by hand.
 
 import { findFinal, pickBracket } from "./finals.mjs";
+import { checkSeason } from "./rules.mjs";
 
 export const EXTRA = {
   MLS: { label: "MLS", espn: "soccer/usa.1", draws: true },
@@ -39,7 +40,7 @@ async function espnMeta(getJson, espnPath) {
     if (/^TBD/i.test(t.displayName)) continue;
     const logo = t.logos?.find((l) => l.rel?.includes("default"))?.href ?? t.logos?.[0]?.href ?? null;
     meta.set(plain(t.displayName), {
-      id: String(t.id), abbr: t.abbreviation, color: `#${t.color || "444444"}`, alt: `#${t.alternateColor || "bbbbbb"}`,
+      id: String(t.id), name: clean(t.displayName), nick: clean(t.name || t.shortDisplayName), city: clean(t.location), abbr: t.abbreviation, color: `#${t.color || "444444"}`, alt: `#${t.alternateColor || "bbbbbb"}`,
       logo, logoDark: t.logos?.find((l) => l.rel?.includes("dark") && !l.rel.includes("scoreboard"))?.href ?? logo,
     });
   }
@@ -61,6 +62,17 @@ export async function extraMetros(read) {
   return out;
 }
 
+/**
+ * The metro area a new club plays in: its city, or for soccer clubs the longest
+ * known city their name starts with. Undefined when we cannot tell.
+ */
+export function findMetro({ city, name }, { metros, aliases = {} }) {
+  const known = new Map([...Object.entries(aliases), ...Object.keys(metros).map((m) => [m, m])].map(([k, m]) => [plain(k), m]));
+  if (known.has(plain(city))) return known.get(plain(city));
+  const starts = [...known.keys()].filter((k) => plain(name).startsWith(`${k} `)).sort((a, b) => b.length - a.length);
+  return known.get(starts[0]);
+}
+
 const DAY = 864e5;
 const isRegular = (s) => /regular/i.test(s.season_name);
 
@@ -74,7 +86,8 @@ function espnDates(d, y) {
 }
 
 /** One league, start to finish. Throws when it cannot be trusted. */
-export async function buildExtraLeague(league, { read, full, now, getJson, warn, prev, metros: { metros } }) {
+export async function buildExtraLeague(league, { read, full, now, getJson, warn, note, prev, metros: places }) {
+  const { metros } = places;
   const cfg = EXTRA[league];
   const ref = await read(`leagues/${league}.json`);
   const prevSeasons = new Map((prev?.leagues?.[league]?.seasons ?? []).map((s) => [s.y, s]));
@@ -88,16 +101,20 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
     if (cfg.espn || cfg.espnTeams) meta = await espnMeta(getJson, cfg.espn ?? cfg.espnTeams);
     if (cfg.hockeytech) {
       const t = await getJson(`${htBase(cfg)}&view=teamsbyseason&season_id=${htSeasons.find(isRegular).season_id}`);
-      for (const x of t.SiteKit.Teamsbyseason) meta.set(plain(x.name), { id: String(x.id), abbr: x.code, color: "#444444", alt: "#bbbbbb", logo: x.team_logo_url, logoDark: x.team_logo_url });
+      for (const x of t.SiteKit.Teamsbyseason) meta.set(plain(x.name), { id: String(x.id), name: clean(x.name), nick: clean(x.nickname), city: clean(x.city), abbr: x.code, color: "#444444", alt: "#bbbbbb", logo: x.team_logo_url, logoDark: x.team_logo_url });
     }
   } catch (e) { warn(`${league}: team feed failed (${e.message}), keeping previous logos`); }
 
+  const byId = new Map([...meta.values()].map((m) => [m.id, m]));
+  const before = prev?.teams?.filter((t) => t.league === league) ?? [];
   const byName = new Map();
   const byFeedId = new Map();
   const used = new Set();
   for (const t of ref.teams) {
-    const old = prev?.teams?.find((p) => p.league === league && p.name === t.name);
-    const fed = meta.get(plain(t.name)) ?? (old ? { id: old.espnId, abbr: old.abbr, color: old.color, alt: old.alt, logo: old.logo, logoDark: old.logoDark } : null);
+    // A club keeps the key it was first published under, through a new name here or a new abbreviation in the feed.
+    const listed = meta.get(plain(t.name));
+    const old = before.find((p) => p.name === t.name) ?? before.find((p) => p.espnId === listed?.id);
+    const fed = listed ?? byId.get(old?.espnId) ?? (old ? { id: old.espnId, abbr: old.abbr, color: old.color, alt: old.alt, logo: old.logo, logoDark: old.logoDark } : null);
     // The reference file can supply what the feed lacks: an abbreviation, colours, or a logo address.
     const given = Object.fromEntries(["abbr", "color", "alt", "logo"].filter((k) => t[k]).map((k) => [k, t[k]]));
     const m = fed || Object.keys(given).length ? { id: "none", logo: null, ...fed, ...given, ...(given.logo ? { logoDark: given.logo } : {}) } : null;
@@ -123,7 +140,7 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
   // file's standings name them "defunct:..."; here they become teams of their own.
   const folded = new Map();
   for (const t of ref.inactive ?? []) {
-    const old = prev?.teams?.find((p) => p.league === league && p.name === t.name);
+    const old = before.find((p) => p.name === t.name);
     if (!metros[t.metro]) throw new Error(`${league}: unknown metro "${t.metro}" for ${t.name}`);
     for (const e of t.eras ?? []) if (!metros[e[2]]) throw new Error(`${league}: unknown metro "${e[2]}" in eras for ${t.name}`);
     let key = old?.key ?? `${league}-${t.abbr}`.toLowerCase();
@@ -137,6 +154,30 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
     teams.push(team);
     for (const n of t.names ?? [t.name]) folded.set(n, team);
   }
+
+  // Clubs that joined by themselves in an earlier run stay until the reference file takes them over.
+  for (const old of before) {
+    if (used.has(old.key) || old.inactive) continue;
+    const m = byId.get(old.espnId);
+    const team = { ...old, ...(m ? { abbr: m.abbr, color: m.color, alt: m.alt, logo: m.logo, logoDark: m.logoDark } : {}) };
+    used.add(team.key);
+    teams.push(team);
+    if (old.espnId !== "none") byFeedId.set(old.espnId, team);
+  }
+
+  // A club the feed has added since. It joins once it has played in the regular season and we can place its city.
+  const join = (id) => {
+    const m = byId.get(id);
+    const metro = m && findMetro(m, places);
+    if (!metro) return null;
+    let key = `${league}-${m.abbr}`.toLowerCase();
+    while (used.has(key)) key += "x";
+    used.add(key);
+    const team = { key, espnId: id, league, name: m.name, nick: m.nick, place: metro, abbr: m.abbr, color: m.color, alt: m.alt, logo: m.logo, logoDark: m.logoDark, metro };
+    teams.push(team);
+    byFeedId.set(id, team);
+    return team;
+  };
 
   const keyOf = (name) => {
     if (name?.startsWith("defunct:")) return folded.get(name.slice(8))?.key ?? null;
@@ -179,9 +220,17 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
   }
   // A newer season that has been settled is finished, so it is not read again.
   const kept = (y) => !full && prevSeasons.get(y)?.decided && seasons.push({ ...prevSeasons.get(y) });
-  const add = (y, rows) => {
-    if (rows.length >= 4 && rows.every((r) => r[0])) return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true })) - 1];
-    if (rows.length) warn(`${league} ${y}: live standings name clubs missing from the reference team list, season skipped`);
+  // Rows are [feed id, name, wins, losses, draws], for clubs that have played.
+  const add = (y, table) => {
+    if (table.length < 2) return;
+    const strangers = table.filter((r) => !byFeedId.has(r[0])).length;
+    if (strangers > table.length / 2) throw new Error(`${y} lists ${strangers} clubs we do not know`);
+    const rows = table.map(([id, name, ...rec]) => [(byFeedId.get(id) ?? join(id))?.key ?? null, name, ...rec]);
+    const problems = checkSeason(rows, { y, maxGames: 60, recent: true });
+    if (problems.length) throw new Error(problems.join("; "));
+    // The season still counts a club we cannot place, but nobody can pick it.
+    for (const r of rows) if (!r[0]) note(league, `the ${y} table lists ${r[1]}, a club we could not place in a city`);
+    return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true })) - 1];
   };
 
   if (cfg.espn) {
@@ -198,7 +247,7 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
       for (const e of walk(d)) {
         const v = (n) => e.stats?.find((x) => x.name === n)?.value ?? 0;
         const w = v("wins"), l = v("losses"), t = v("ties");
-        if (w + l + t > 0) rows.push([byFeedId.get(String(e.team.id))?.key ?? null, clean(e.team.displayName), w, l, t]);
+        if (w + l + t > 0) rows.push([String(e.team.id), clean(e.team.displayName), w, l, t]);
       }
       const s = add(y, rows);
       const dates = espnDates(d, y);
@@ -216,7 +265,7 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
         const d = await getJson(`${htBase(cfg)}&view=statviewtype&type=standings&stat=conference&season_id=${reg.season_id}`);
         const rows = d.SiteKit.Statviewtype.filter((r) => r.team_id).map((r) => {
           const w = Number(r.wins), l = Number(r.losses) + Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
-          return [byFeedId.get(String(r.team_id))?.key ?? null, clean(r.name), w, l, 0];
+          return [String(r.team_id), clean(r.name), w, l, 0];
         }).filter((r) => r[2] + r[3] > 0);
         s = add(y, rows);
       }

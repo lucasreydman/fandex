@@ -34,7 +34,7 @@ All of it lives in `src/lib/engine.ts`.
 
 ## More leagues
 
-MLS (1996), the WNBA (1997), NWSL (2013), the PWHL (2023-24) and the CFL (1958) sit alongside the big four. Each has a reference file in `scripts/source/leagues/` holding its teams, standings, champions and franchise lineage, compiled from Wikipedia; `scripts/extra-leagues.mjs` turns those into seasons. A live feed (ESPN for MLS, WNBA and NWSL; the league's own feed for the PWHL) only adds seasons newer than the reference file. A season counts as in progress until the feed shows a completed final, which also names the champion and the runner-up, so none of these need a hand edit. The CFL has no public feed: add its season and Grey Cup to `CFL.json` each November.
+MLS (1996), the WNBA (1997), NWSL (2013), the PWHL (2023-24) and the CFL (1958) sit alongside the big four. Each has a reference file in `scripts/source/leagues/` holding its teams, standings, champions and franchise lineage, compiled from Wikipedia; `scripts/extra-leagues.mjs` turns those into seasons. A live feed (ESPN for MLS, WNBA and NWSL; the league's own feed for the PWHL) only adds seasons newer than the reference file. A season counts as in progress until the feed shows a completed final, which also names the champion and the runner-up, so none of these need a hand edit. The CFL has no public feed: add its season and Grey Cup to `CFL.json` each November. A new club in a feed joins by itself once it has played, if its city matches a known one (`aliases` in `scripts/source/metros.json` holds other spellings, such as Vegas); otherwise the season ships without it and the run says so.
 
 - In soccer a draw counts as half a win.
 - Each league is scored against its own spread, so the nine share one scale.
@@ -47,6 +47,7 @@ MLS (1996), the WNBA (1997), NWSL (2013), the PWHL (2023-24) and the CFL (1958) 
 
 Lineage follows each league's official record, and `src/lib/history.test.ts` pins it down for all teams: first season, every season since, and the known gaps.
 
+- A club keeps the id it was first published under, because saved picks and shared links hold it. A new abbreviation in a feed only changes the label.
 - A relocated or renamed franchise keeps its seasons. `scripts/source/eras.json` records what it was called and where it played each year, so the Thunder's 1979 title shows as the Seattle SuperSonics and the Dodgers' 1955 as Brooklyn.
 - Cities are scored on the seasons actually played there. Seattle keeps the Sonics' years, Montreal the Expos', and former homes such as Hartford and Quebec City appear on the map when the span reaches back to them.
 - The 1988 to 2002 Charlotte Hornets belong to today's Hornets (the NBA reassigned them); the Pelicans begin in 2002.

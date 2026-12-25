@@ -23,11 +23,11 @@ export const extraUrls = [
   pwhl("brackets&season_id=9"),
 ];
 
-/** The data as it would be with nothing fetched since 2024, so a build has to fill the rest from the replies. */
-export const stripped = (data) => ({
-  ...data,
-  leagues: Object.fromEntries(Object.entries(data.leagues).map(([l, x]) => [l, { ...x, seasons: x.seasons.filter((s) => s.y < 2024) }])),
-});
+/** The data as it was before 2024: a build has to fill the rest, new clubs included, from the replies. */
+export function stripped(data) {
+  const leagues = Object.fromEntries(Object.entries(data.leagues).map(([l, x]) => [l, { ...x, seasons: x.seasons.filter((s) => s.y < 2024) }]));
+  return { ...data, leagues, teams: data.teams.filter((t) => leagues[t.league].seasons.some((s) => s.rows[t.key])) };
+}
 
 /** A getJson that answers from the recording. `stage` can change a reply (it gets a copy, and a way to read others) or throw. Seasons that were not recorded have not started. */
 export function replay(stage = (url, reply) => reply) {
