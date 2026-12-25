@@ -148,19 +148,28 @@ function TallCard({ side }: { side: Side }) {
 
 function PairCard({ sides }: { sides: [Side, Side] }) {
   const most = Math.max(...sides.map((s) => s.teams.length));
-  const size = most <= 4 ? 30 : most <= 6 ? 26 : 22;
+  // The longest names just fit at 24. With more than six teams there is room for names or strips, not both.
+  const size = 24;
+  const strip = most <= 2 ? 48 : most <= 4 ? 26 : most <= 6 ? 14 : 0;
   return (
     <Sheet padding={52}>
       <Name size={36} />
       <div style={{ ...row, alignItems: "flex-start", gap: 48 }}>
         {sides.map((side, i) => (
-          <div key={i} style={{ ...row, alignItems: "flex-start", width: 524, gap: 28 }}>
-            <div style={{ ...col, width: 214 }}>
-              <Luck n={side.n} size={150} text={30} />
-            </div>
-            <div style={{ ...col, flex: 1, gap: 2, fontSize: size, lineHeight: 1.25 }}>
-              <div style={{ color: INK2, marginBottom: 8 }}>{side.who}</div>
-              {side.teams.map(({ team }) => <div key={team.key}>{team.name}</div>)}
+          <div key={i} style={{ ...col, width: 524, gap: 12 }}>
+            <div style={{ fontSize: 28, color: INK2 }}>{side.who}</div>
+            <div style={{ ...row, alignItems: "flex-start", gap: 24 }}>
+              <div style={{ ...col, width: 200 }}>
+                <Luck n={side.n} size={140} text={28} />
+              </div>
+              <div style={{ ...col, width: 300, gap: most <= 4 ? 10 : 5 }}>
+                {side.teams.map(({ team, series }) => (
+                  <div key={team.key} style={{ ...col, fontSize: size, lineHeight: 1.15, whiteSpace: "nowrap" }}>
+                    {team.name}
+                    {strip > 0 && <Strip series={series} first={side.first} last={side.last} width={300} height={strip} />}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         ))}
