@@ -1,5 +1,5 @@
 import { LEAGUES } from "./types";
-import type { CitySpell, Dataset, FanSummary, League, MetroStat, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
+import type { CitySpell, Dataset, FanSummary, League, MetroStat, Missing, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
 
 export const DEFAULT_WEIGHTS: Weights = { record: 50, consistency: 30, titles: 20 };
 
@@ -141,6 +141,19 @@ function counted(data: Dataset, opts: Options, league: League) {
   };
 }
 
+/** Why a franchise has no season that counts. */
+function whyMissing(data: Dataset, opts: Options, team: Team): Missing {
+  if (opts.leagues && !opts.leagues.includes(team.league)) return { team, why: "league" };
+  if (opts.excludeInactive && team.inactive) return { team, why: "inactive" };
+  const played = (data.leagues[team.league]?.seasons ?? []).filter((s) => s.rows[team.key]);
+  const live = played.find((s) => s.live && s.y >= opts.from && s.y <= opts.to);
+  if (live) return { team, why: "playing", y: live.y };
+  const first = played[0]?.y, last = played[played.length - 1]?.y;
+  if (first !== undefined && first > opts.to) return { team, why: "later", y: first };
+  if (last !== undefined && last < opts.from) return team.inactive ? { team, why: "folded", y: last } : { team, why: "playing" };
+  return { team, why: "away" };
+}
+
 export function compute(data: Dataset, opts: Options): Result {
   const stats: TeamStat[] = [];
   const spells: CitySpell[] = [];
@@ -228,7 +241,14 @@ export function compute(data: Dataset, opts: Options): Result {
   });
   metros.sort((a, b) => b.composite - a.composite).forEach((m, i) => (m.rank = i + 1));
 
-  return { teams: stats, byKey: new Map(stats.map((s) => [s.team.key, s])), metros, min, max, span };
+  const byKey = new Map(stats.map((s) => [s.team.key, s]));
+  const missing = new Map(data.teams.filter((t) => !byKey.has(t.key)).map((t) => [t.key, whyMissing(data, opts, t)]));
+  return { teams: stats, byKey, missing, metros, min, max, span };
+}
+
+/** The picked teams that are not part of the number. */
+export function skipped(result: Result, picks: string[]): Missing[] {
+  return picks.flatMap((k) => result.missing.get(k) ?? []);
 }
 
 export function summarize(result: Result, picks: string[]): FanSummary | null {
@@ -256,7 +276,7 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
   for (const m of result.metros) if (!twin || Math.abs(m.index - index) < Math.abs(twin.index - index)) twin = m;
 
   return {
-    picks: chosen, composite, index,
+    picks: chosen, skipped: skipped(result, picks), composite, index,
     titles: chosen.reduce((a, s) => a + s.titles, 0),
     finalsLost: chosen.reduce((a, s) => a + s.finalsLost, 0),
     elite: chosen.reduce((a, s) => a + s.elite, 0),

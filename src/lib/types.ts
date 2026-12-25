@@ -155,9 +155,23 @@ export interface MetroStat {
   rank: number;
 }
 
+/**
+ * A franchise with no season that counts, and why: its league or inactive clubs are
+ * switched off, its first season is still being played, it started later or folded
+ * earlier than the years chosen, or it sat them out.
+ */
+export interface Missing {
+  team: Team;
+  why: "league" | "inactive" | "playing" | "later" | "folded" | "away";
+  /** The season being played, the first one or the last one. */
+  y?: number;
+}
+
 export interface Result {
   teams: TeamStat[];
   byKey: Map<string, TeamStat>;
+  /** Every franchise that is not in teams. */
+  missing: Map<string, Missing>;
   metros: MetroStat[];
   min: number;
   max: number;
@@ -166,6 +180,8 @@ export interface Result {
 
 export interface FanSummary {
   picks: TeamStat[];
+  /** Teams the fan picked that are not part of the number. */
+  skipped: Missing[];
   composite: number;
   index: number;
   titles: number;

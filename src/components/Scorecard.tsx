@@ -5,6 +5,7 @@ import { Check, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verdict } from "@/lib/engine";
+import { earlyDays, leftOut } from "@/lib/story";
 import type { FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -129,9 +130,17 @@ function Stat({ label, value, note, children }: { label: string; value?: number;
   );
 }
 
-export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanSummary; eraLabel: string }) {
+export function Scorecard({ result, fan, eraLabel, born }: {
+  result: Result;
+  fan: FanSummary;
+  eraLabel: string;
+  /** The birth year, when the years were chosen that way. */
+  born: number | null;
+}) {
   const [copied, setCopied] = useState(false);
   const v = verdict(fan.index);
+  const early = earlyDays(result, born !== null);
+  const uncounted = leftOut(fan.skipped, fan.picks.map((s) => s.team));
   const { first, last } = useMemo(() => {
     let a = Infinity, b = -Infinity;
     for (const s of fan.picks) for (const p of s.series) { a = Math.min(a, p.y); b = Math.max(b, p.y); }
@@ -162,10 +171,15 @@ export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanS
               <span className="display text-[28px] text-ink-3">/ 100</span>
             </div>
             <h2 className="mt-4 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{v.line}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
           </div>
           <CityScale result={result} fan={fan} />
         </div>
+        {uncounted.length > 0 && (
+          <div className="mt-6 grid gap-1 text-[13px] leading-5 text-ink-2">
+            {uncounted.map((l) => <p key={l}>{l}</p>)}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-x-6 border-t border-line px-6 sm:grid-cols-3 md:px-8 lg:grid-cols-5">

@@ -6,9 +6,10 @@ import { MotionConfig, motion } from "motion/react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
-import { bounds, compute, curve, seasonLabel, summarize } from "@/lib/engine";
+import { bounds, compute, curve, seasonLabel, skipped, summarize } from "@/lib/engine";
 import { decode, defaults, encode, hasVisited, load, save, toOptions } from "@/lib/state";
 import type { State, Tab } from "@/lib/state";
+import { emptyCard } from "@/lib/story";
 import { LEAGUES } from "@/lib/types";
 import type { Dataset } from "@/lib/types";
 import { Cities } from "./Cities";
@@ -85,6 +86,9 @@ export function App() {
   const picks = useMemo(() => LEAGUES.map((l) => state.picks[l]).filter((k): k is string => !!k), [state.picks]);
   const fan = useMemo(() => summarize(result, picks), [result, picks]);
 
+  // Teams can be picked and still not count: a first season under way, or a league switched off.
+  const empty = useMemo(() => (fan ? null : emptyCard(skipped(result, picks))), [fan, result, picks]);
+
   // The birth-year curve does not depend on the dial, so dragging the dial never recomputes it.
   // It is only drawn for a birth year, so it is only worked out for one.
   const charted = state.mode === "birth";
@@ -159,7 +163,7 @@ export function App() {
             <div id="card" className="grid scroll-mt-20 gap-6">
               {fan ? (
                 <>
-                  <Scorecard result={result} fan={fan} eraLabel={eraLabel} />
+                  <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={state.mode === "birth" ? deferred.from : null} />
                   {state.mode === "birth" && points.length > 1 && (
                     <Curve points={points} current={state.year} onPick={(y) => set({ year: y })} />
                   )}
@@ -167,8 +171,10 @@ export function App() {
               ) : (
                 <section className="flex flex-col items-start gap-6 rounded-[16px] border border-line bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
                   <div>
-                    <h2 className="text-[20px] font-medium leading-7 text-ink">Pick a team to get your number</h2>
-                    <p className="mt-1 text-[15px] text-ink-2">One is enough. Add a team in each league you follow for the full picture</p>
+                    <h2 className="text-[20px] font-medium leading-7 text-ink">{empty?.title ?? "Pick a team to get your number"}</h2>
+                    {(empty?.lines ?? ["One is enough. Add a team in each league you follow for the full picture"]).map((l) => (
+                      <p key={l} className="mt-1 text-[15px] text-ink-2">{l}</p>
+                    ))}
                   </div>
                   {top && bottom && (
                     <div className="flex flex-wrap gap-x-10 gap-y-4">
