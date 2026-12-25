@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, skipped, summarize } from "./engine";
-import { earlyDays, emptyCard, leftOut, story, teamLine, teamName, titleShare } from "./story";
+import { earlyDays, emptyCard, leftOut, story, teamLine, teamName, titleShare, verdictLine } from "./story";
 import { LEAGUES } from "./types";
 import type { Dataset, League, Options, Team } from "./types";
 
@@ -51,6 +51,37 @@ describe("teams that do not count", () => {
     expect(earlyDays(score({ from: 1970, to: 1974 }), false)).toBe("Only a few years. One title could move this a lot");
     expect(earlyDays(score({ from: 1970 }), true)).toBeNull();
     expect(earlyDays(score({ from: 2014 }), true)).toBeNull();
+  });
+});
+
+describe("the line under the verdict", () => {
+  const under = (from: number, ...picks: string[]) => verdictLine(summarize(score({ from }), picks)!);
+
+  it("claims only what the seasons show", () => {
+    // One title since 2010, so no "multiple parades".
+    expect(under(2010, "nfl-gb")).toBe("More good years than bad");
+    // Four great years and one awful one since 2005.
+    expect(under(2005, "nfl-buf")).toBe("Some good years, not enough of them");
+    expect(under(1970, "nhl-bos")).toBe("Multiple parades, few lost decades");
+  });
+
+  it("never contradicts the figures below it", () => {
+    const seen = new Set<string>();
+    for (const from of [1950, 1970, 1985, 1995, 2005, 2013]) {
+      const result = score({ from });
+      for (const a of result.teams) for (const b of [a, result.teams[(a.rank * 7) % result.teams.length]]) {
+        const fan = summarize(result, [...new Set([a.team.key, b.team.key])])!;
+        const line = verdictLine(fan);
+        seen.add(line);
+        if (/parades/.test(line)) expect(fan.titles).toBeGreaterThan(1);
+        if (/no parade/.test(line)) expect(fan.titles).toBe(0);
+        if (/never known/.test(line)) expect(fan.dud).toBe(0);
+        if (/More good|Plenty of good/.test(line)) expect(fan.elite).toBeGreaterThan(fan.dud);
+        if (/not enough to show/.test(line)) expect(titleShare(fan).share).toMatch(/owed/);
+        if (/lottery/.test(line)) expect(fan.dud).toBeGreaterThan(fan.elite);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(8);
   });
 });
 

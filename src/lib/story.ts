@@ -1,4 +1,4 @@
-import { average, endYear, seasonLabel } from "./engine";
+import { average, endYear, seasonLabel, verdict } from "./engine";
 import { LEAGUES } from "./types";
 import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
 
@@ -71,6 +71,29 @@ export function earlyDays(result: Result, born: boolean): string | null {
   const years = Math.max(...spans.map((s) => s.last)) - Math.min(...spans.map((s) => s.first)) + 1;
   if (years >= EARLY_YEARS) return null;
   return `${born ? "Early days" : "Only a few years"}. One title could move this a lot`;
+}
+
+/**
+ * The line under the verdict. The verdict comes from the number alone, so a line that
+ * claims something is used only when the fan's own seasons bear it out.
+ */
+export function verdictLine(fan: FanSummary): string {
+  const { line, min } = verdict(fan.index);
+  const seasons = fan.picks.flatMap((s) => s.series);
+  const above = seasons.filter((p) => p.z > 0).length;
+  const below = seasons.filter((p) => p.z < 0).length;
+  const good = above > below && fan.elite > fan.dud;
+  if (min >= 55) {
+    if (!good) return "The good years made up for the bad ones";
+    // The best line that is true, starting from the verdict's own.
+    if (min >= 85 && fan.titles && !fan.dud) return line;
+    return verdict(min >= 70 && fan.titles > 1 ? 70 : 55).line;
+  }
+  // Only the line for a rough time says how the seasons went. The others are true of anyone there.
+  if (min !== 30 || (below > above && fan.dud > fan.elite)) return line;
+  if (!good) return "Some good years, not enough of them";
+  if (!fan.titles) return "Plenty of good years, no parade";
+  return fan.titles < Math.round(fan.due) ? "Plenty of good years, not enough to show for them" : "Plenty of good years, but others had more";
 }
 
 /** Titles won against what an average club would have won, in whole titles. */

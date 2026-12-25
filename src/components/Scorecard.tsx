@@ -5,7 +5,7 @@ import { Check, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verdict } from "@/lib/engine";
-import { earlyDays, leftOut, story, teamLine, titleShare } from "@/lib/story";
+import { earlyDays, leftOut, story, teamLine, titleShare, verdictLine } from "@/lib/story";
 import type { FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -174,7 +174,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
               <span className="display text-[28px] text-ink-3">/ 100</span>
             </div>
             <h2 className="mt-4 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? verdictLine(fan)}</p>
           </div>
           <CityScale result={result} fan={fan} />
         </div>
