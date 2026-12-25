@@ -140,6 +140,10 @@ function scorer(league: Totals[], weights: Weights) {
 function place(composite: number, min: number, max: number): number {
   return max > min ? ((composite - min) / (max - min)) * 100 : 50;
 }
+/** Where an average team lands on the team and city scale. Not 50: the best franchises are further from the middle than the worst. */
+export function averageScore(result: Result): number {
+  return clamp(place(0, result.min, result.max));
+}
 /** Win rate across several teams, by the same rule as each one's own. */
 function winRate(teams: { won: number; played: number }[]): number {
   return teams.reduce((a, s) => a + s.won, 0) / teams.reduce((a, s) => a + s.played, 0);
@@ -499,7 +503,7 @@ export const VERDICTS: { min: number; title: string; line: string }[] = [
   { min: 95, title: "Spoiled rotten", line: "You have never known real suffering" },
   { min: 80, title: "Charmed life", line: "Multiple parades, and the years between were good too" },
   { min: 61, title: "Pretty good", line: "More good years than bad" },
-  { min: 40, title: "Perfectly average", line: "The median fan experience, give or take a wild card exit" },
+  { min: 40, title: "About average", line: "The average fan experience, give or take a wild card exit" },
   { min: 21, title: "Rough", line: "You know the lottery odds by heart" },
   { min: 6, title: "Suffering", line: "Hope is a renewable resource, apparently" },
   { min: -Infinity, title: "Condolences", line: "Please seek support" },

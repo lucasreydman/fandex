@@ -56,7 +56,7 @@ describe("the line under the verdict", () => {
     // One title since 2010, so no "multiple parades".
     expect(under(2010, "nfl-gb")).toBe("More good years than bad");
     // Four great years and one awful one since 2005.
-    expect(under(2005, "nfl-buf")).toBe("The median fan experience, give or take a wild card exit");
+    expect(under(2005, "nfl-buf")).toBe("The average fan experience, give or take a wild card exit");
     expect(under(1970, "nhl-bos")).toBe("Multiple parades, and the years between were good too");
   });
 
@@ -128,6 +128,8 @@ describe("the sentences on the card", () => {
       "Last title: the Yankees in 2009, the year you turned 19",
       "Your best year was 1994, when the Rangers went 52-24-8 and won it all",
     ]);
+    // Overtime losses are in with the losses, so a hockey record would look wrong.
+    expect(card(1998, ["nhl-stl"]).lines[2]).toMatch(/^Your (best|worst) year was \d{4}, when the Blues won \d+ of \d+ games/);
     expect(ny.rows).toEqual([
       "Last won in the 1968 season, 22 years before you were born",
       "Last won in 1973, 17 years before you were born",
@@ -229,7 +231,7 @@ describe("the sentences on the card", () => {
       const row = s?.rows[t.key];
       if (!s || !row) return null;
       const half = data.leagues[t.league]!.draws ? row[2] ?? 0 : 0;
-      return { z: ((row[0] + half / 2) / (row[0] + row[1] + half) - 0.5) / s.sd, record: row.filter((n, i) => i < 2 || n).join("-"), champ: won(t, s) };
+      return { z: ((row[0] + half / 2) / (row[0] + row[1] + half) - 0.5) / s.sd, record: row.filter((n, i) => i < 2 || n).join("-"), wins: `${row[0]} of ${row[0] + row[1] + (row[2] ?? 0)}`, champ: won(t, s) };
     };
     const age = (year: number, born: number, nfl: boolean, early = false) =>
       year > born ? `the year you turned ${year - born}` : year === born ? (early ? "in a season that began before you were born" : "the year you were born")
@@ -259,13 +261,15 @@ describe("the sentences on the card", () => {
       const pull = lines[0].match(/^(.+) (?:carried you|helped you most) and (.+) held you back(?:\. Without .+ you would be at (\d+)%)?$/);
       const both = lines[0].match(/^(.+) (?:carried you|helped you most), and none of your teams let you down$/);
       const neither = lines[0].match(/^(.+) hurt you most, and none of your teams made up for it(?:\. Without .+ you would be at (\d+)%)?$/);
-      if (fan.picks.length > 1 && !pull && !both && !neither && !lines[0].startsWith("Your teams have all had")) bad("first line");
+      if (fan.picks.length > 1 && !pull && !both && !neither && !/^Your teams (have all had|were all close)/.test(lines[0])) bad("first line");
       // Each team's place among its own league's current ones, counted afresh.
       const own = teams.map((t) => {
         const mine = result.byKey.get(t.key)!.composite;
         const others = result.teams.filter((s) => s.team.league === t.league && !s.team.inactive).map((s) => s.composite);
         return (others.filter((c) => c < mine).length + others.filter((c) => c === mine).length / 2) / others.length;
       });
+      const plain = own.length > 1 && fan.index < 39.5 && Math.min(...own) >= 0.4 && Math.max(...own) < 0.67;
+      if (plain !== lines[0].startsWith("Your teams were all close")) bad("close to average");
       if (both && Math.min(...own) < 0.5) bad("one let you down");
       if (neither && Math.max(...own) >= 0.5) bad("one helped");
       if (pull && (Math.max(...own) < 0.5 || Math.min(...own) >= 0.5)) bad("helped or hurt");
@@ -293,11 +297,12 @@ describe("the sentences on the card", () => {
         if (rows[j] !== want) bad(`row ${rows[j]}, not ${want}`);
       });
 
-      const year = lines[2]?.match(/^Your (best|worst) year was (\d{4}), when (.+) went ([\d-]+)( and won it all)?$/);
+      const year = lines[2]?.match(/^Your (?:teams’ )?(best|worst) year (?:together )?was (\d{4}), when (.+?) (?:went ([\d-]+)|won (\d+ of \d+) games)( and won it all)?(?: and (.+) (?:went [\d-]+|won \d+ of \d+ games))?$/);
       if (lines[2] && !year) bad("third line");
+      if (year?.[7] && !byName(year[7])) bad("second team");
       if (year) {
         const s = standing(byName(year[3]), born, Number(year[2]));
-        if (!s || s.record !== year[4] || s.champ !== !!year[5]) bad("record");
+        if (!s || (year[4] ? s.record !== year[4] : s.wins !== year[5]) || s.champ !== !!year[6]) bad("record");
         const mean = (y: number) => teams.reduce((a, t) => a + (standing(t, born, y)?.z ?? 0), 0);
         const every = Array.from({ length: 2025 - born }, (_, k) => born + k).filter((y) => teams.some((t) => standing(t, born, y))).map(mean);
         const titled = Array.from({ length: 2025 - born }, (_, k) => born + k).filter((y) => teams.some((t) => standing(t, born, y)?.champ)).map(mean);

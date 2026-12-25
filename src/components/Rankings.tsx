@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { heatIndex } from "@/lib/color";
-import { standing } from "@/lib/engine";
+import { averageScore, standing } from "@/lib/engine";
 import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
@@ -66,6 +66,7 @@ export function Rankings({
   }, [result]);
 
   const mine = new Set(picks);
+  const middle = averageScore(result);
 
   return (
     <div>
@@ -91,7 +92,7 @@ export function Rankings({
       </div>
 
       <p className="mt-4 text-pretty text-[13px] leading-5 text-ink-2">
-        Team score, from 0 for the worst team in these years to 100 for the best{picks.length > 0 && ". Not the % on your card, which is how many fans had it worse"}
+        Team score, from 0 for the worst team in these years to 100 for the best. An average team is at {Math.round(middle)}{picks.length > 0 && ". Not the % on your card, which is how many fans had it worse"}
       </p>
       <div className="mt-2" role="table" aria-label="Team rankings">
         <div role="rowgroup" className="sticky top-14 z-10">
@@ -154,7 +155,7 @@ export function Rankings({
                 <span role="cell" className={clsx(count, "text-ink-2 max-md:hidden")}>{s.finalsLost}</span>
                 <span role="cell" className="flex items-center justify-end gap-2">
                   <span className="hidden h-2 flex-1 overflow-hidden rounded-[2px] bg-raised md:block">
-                    <span className="block h-full origin-left rounded-[2px] transition-[transform,background-color] duration-500 ease-out" style={{ transform: `scaleX(${Math.max(0.02, s.index / 100)})`, background: heatIndex(s.index) }} />
+                    <span className="block h-full origin-left rounded-[2px] transition-[transform,background-color] duration-500 ease-out" style={{ transform: `scaleX(${Math.max(0.02, s.index / 100)})`, background: heatIndex(s.index, middle) }} />
                   </span>
                   <span className="num w-7 text-right text-[13px] text-ink">{Math.round(s.index)}</span>
                   <ChevronDown size={14} strokeWidth={1.5} className={clsx("text-ink-3 transition-transform duration-200 max-md:hidden", isOpen && "rotate-180")} />

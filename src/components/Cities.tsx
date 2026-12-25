@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import map from "@/data/map.json";
 import { heatIndex } from "@/lib/color";
+import { averageScore } from "@/lib/engine";
 import type { MetroStat, Result } from "@/lib/types";
 import { EASE, Logo, Pennant, pct } from "./ui";
 
@@ -24,6 +25,7 @@ function nearest(metros: MetroStat[], x: number, y: number): { m: MetroStat; d: 
 }
 
 export function Cities({ result, picks }: { result: Result; picks: string[] }) {
+  const middle = averageScore(result);
   const mine = useMemo(() => new Set(picks.map((k) => result.byKey.get(k)?.team.metro).filter(Boolean) as string[]), [picks, result]);
   const [selected, setSelected] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
   return (
     <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <p className="text-pretty text-[13px] leading-5 text-ink-2 lg:col-span-2">
-        City score, from 0 to 100, counting every team a city has had in these years{mine.size > 0 && ". Not the % on your card, which is how many fans had it worse"}
+        City score, from 0 to 100, counting every team a city has had in these years. An average team is at {Math.round(middle)}{mine.size > 0 && ". Not the % on your card, which is how many fans had it worse"}
       </p>
       <div className="min-w-0">
         <div className="overflow-hidden rounded-[16px] border border-line bg-card">
@@ -93,7 +95,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
                     initial={false}
                     animate={{ r: radius(m.teams.length) }}
                     transition={{ duration: 0.4, ease: EASE }}
-                    style={{ fill: heatIndex(m.index), transition: "fill 0.4s var(--ease)" }}
+                    style={{ fill: heatIndex(m.index, middle), transition: "fill 0.4s var(--ease)" }}
                     stroke="var(--card)"
                     strokeWidth={1}
                   />
@@ -103,7 +105,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
             {active && spot && (
               <g pointerEvents="none">
                 {/* Drawn again on top, so a city half hidden behind its neighbour shows whole when it is the one being read. */}
-                <circle cx={spot[0]} cy={spot[1]} r={radius(active.teams.length)} fill={heatIndex(active.index)} stroke="var(--text)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
+                <circle cx={spot[0]} cy={spot[1]} r={radius(active.teams.length)} fill={heatIndex(active.index, middle)} stroke="var(--text)" strokeWidth="1.75" vectorEffect="non-scaling-stroke" />
                 <text
                   x={Math.max(half, Math.min(map.w - half, spot[0]))}
                   y={spot[1] - radius(active.teams.length) - 8 / scale > fontSize ? spot[1] - radius(active.teams.length) - 8 / scale : spot[1] + radius(active.teams.length) + 4 / scale + fontSize}
@@ -126,7 +128,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
           <span className="flex items-center gap-2">
             Cursed
             <span className="flex gap-0.5">
-              {[2, 18, 34, 50, 66, 82, 98].map((v) => <span key={v} className="size-3 rounded-full" style={{ background: heatIndex(v) }} />)}
+              {[2, 18, 34, 50, 66, 82, 98].map((v) => <span key={v} className="size-3 rounded-full" style={{ background: heatIndex(v, 50) }} />)}
             </span>
             Charmed
           </span>
