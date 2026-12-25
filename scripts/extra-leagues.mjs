@@ -8,7 +8,7 @@
 // champion and the runner-up. The CFL has no feed, so its file is kept by hand.
 
 import { findFinal, pickBracket } from "./finals.mjs";
-import { checkSeason } from "./rules.mjs";
+import { checkSeason, unusable } from "./rules.mjs";
 
 export const EXTRA = {
   MLS: { label: "MLS", espn: "soccer/usa.1", draws: true },
@@ -86,7 +86,7 @@ function espnDates(d, y) {
 }
 
 /** One league, start to finish. Throws when it cannot be trusted. */
-export async function buildExtraLeague(league, { read, full, now, getJson, warn, note, prev, metros: places }) {
+export async function buildExtraLeague(league, { read, full, accept, now, getJson, warn, note, prev, metros: places }) {
   const { metros } = places;
   const cfg = EXTRA[league];
   const ref = await read(`leagues/${league}.json`);
@@ -227,7 +227,8 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
     if (strangers > table.length / 2) throw new Error(`${y} lists ${strangers} clubs we do not know`);
     const rows = table.map(([id, name, ...rec]) => [(byFeedId.get(id) ?? join(id))?.key ?? null, name, ...rec]);
     const problems = checkSeason(rows, { y, maxGames: 60, recent: true });
-    if (problems.length) throw new Error(problems.join("; "));
+    if (problems.length && !(accept.includes(league) && !unusable(rows, y).length)) throw new Error(problems.join("; "));
+    for (const p of problems) warn(`${league}: accepted although ${p}`);
     // The season still counts a club we cannot place, but nobody can pick it.
     for (const r of rows) if (!r[0]) note(league, `the ${y} table lists ${r[1]}, a club we could not place in a city`);
     return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true })) - 1];
@@ -266,7 +267,7 @@ export async function buildExtraLeague(league, { read, full, now, getJson, warn,
         const rows = d.SiteKit.Statviewtype.filter((r) => r.team_id).map((r) => {
           const w = Number(r.wins), l = Number(r.losses) + Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
           return [String(r.team_id), clean(r.name), w, l, 0];
-        }).filter((r) => r[2] + r[3] > 0);
+        }).filter((r) => r[2] + r[3] !== 0); // a number we cannot read stays in, for the rules to refuse
         s = add(y, rows);
       }
       if (!s) continue;

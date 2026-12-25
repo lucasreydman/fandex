@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       accept:
-        description: Leagues to take even if they break a rule, like NHL,MLS
+        description: Leagues to take even if their numbers break a rule, like NHL,MLS
         type: string
         default: ""
 

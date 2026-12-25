@@ -70,6 +70,30 @@ describe("each league stands alone", () => {
     expect(r.held).toEqual([]);
     expect(gamesIn(season(r.data, "NBA", 2026))).toBe(902);
   });
+
+  // One club in each league gets two wins that nobody lost.
+  const unbalanced = (url, d) => {
+    if (/basketball\/nba\/standings\?season=2027/.test(url)) d.standings.entries.find((e) => e.team.abbreviation === "NY" || /Knicks/.test(e.team.displayName)).stats.find((s) => s.name === "wins").value += 2;
+    if (/view=statviewtype/.test(url)) { const r = d.SiteKit.Statviewtype.find((x) => x.team_id); r.wins = Number(r.wins) + 2; }
+    return d;
+  };
+  it("takes wins and losses that do not add up only when told to", async () => {
+    const wins = (data, league) => Object.values(season(data, league, 2026).rows).reduce((a, r) => a + r[0], 0);
+    const no = await run(today, { stage: unbalanced });
+    expect(no.held.map((h) => h.league)).toEqual(["NBA", "PWHL"]);
+    const yes = await run(today, { stage: unbalanced }, { accept: ["NBA", "PWHL"] });
+    expect(yes.held).toEqual([]);
+    for (const l of ["NBA", "PWHL"]) expect(wins(yes.data, l), l).toBe(wins(today, l) + 2);
+  });
+
+  it("never takes a record with a number missing", async () => {
+    const stage = (url, d) => {
+      if (/view=statviewtype/.test(url)) d.SiteKit.Statviewtype.find((x) => x.team_id && Number(x.losses) > 0).ot_losses = "?";
+      return d;
+    };
+    const r = await run(today, { stage }, { accept: ["PWHL"] });
+    expect(r.held.map((h) => h.league)).toEqual(["PWHL"]);
+  });
 });
 
 describe("clubs keep their ids", () => {
@@ -108,6 +132,19 @@ describe("clubs keep their ids", () => {
     expect(season(r.data, "PWHL", 2026).n).toBe(12);
     expect(Object.keys(season(r.data, "PWHL", 2026).rows)).toHaveLength(11);
     expect(r.data.teams.some((t) => t.name.endsWith("Clutch"))).toBe(false);
+  });
+
+  it("ships a club without a logo and says so, and keeps a logo it had", async () => {
+    const stage = (url, d) => {
+      if (/view=teamsbyseason/.test(url)) for (const t of d.SiteKit.Teamsbyseason) t.team_logo_url = null;
+      return d;
+    };
+    const first = await run(stripped(saved), { stage });
+    expect(first.held).toEqual([]);
+    expect(first.notes).toContainEqual({ league: "PWHL", text: "Detroit Clutch has no logo" });
+    const later = await run(today, { stage });
+    expect(later.notes).toEqual([]);
+    expect(later.data.teams).toEqual(today.teams);
   });
 
   it("places a new club by its city, or by how its name starts", () => {

@@ -11,8 +11,8 @@
 // Usage: node scripts/build-data.mjs [--full] [--check]
 //   --out <file>     write somewhere else, leaving data.json alone
 //   --report <file>  also write what was held back, for the refresh job
-//   --accept <NHL,MLS>  take these leagues even if they break a rule, after a
-//                       correction made on purpose
+//   --accept <NHL,MLS>  take these leagues even if their numbers break a rule,
+//                       once you have looked and know they are right
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { buildExtraLeague, EXTRA, extraMetros } from "./extra-leagues.mjs";
 import { findFinal } from "./finals.mjs";
 import { getJson as fetchJson, sleep } from "./get-json.mjs";
-import { checkLeague, checkSeason, resultsDay, stampMoved } from "./rules.mjs";
+import { checkLeague, checkSeason, resultsDay, stampMoved, unusable } from "./rules.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "src", "data", "data.json");
@@ -314,10 +314,12 @@ async function buildLeague(league, ctx) {
         // Read while the feed was being updated? Look once more before believing it.
         await ctx.wait(20000);
         s = await season(y);
-        problems = s ? checkSeason(s.rows, rules) : [`the feed no longer has the ${y} season`];
+        if (!s) throw new Error(`the feed no longer has the ${y} season`);
+        problems = checkSeason(s.rows, rules);
       }
       if (problems.length) {
-        if (recent || old) throw new Error(problems.join("; "));
+        const accepted = ctx.accept.includes(league) && !unusable(s.rows, y).length;
+        if ((recent || old) && !accepted) throw new Error(problems.join("; "));
         warn(`${league} ${y}: ${problems.join("; ")} - accepted with a gap`);
       }
       if (recent) for (const r of s.rows) if (!r[0]) ctx.note(league, `the ${y} table lists ${r[1]}, a club we do not know`);
@@ -375,7 +377,7 @@ export async function build({ prev = null, now = new Date(), full = false, accep
   const note = (league, text) => { notes.push({ league, text }); log(`note: ${league}: ${text}`); };
   const source = await read("metros.json");
   const metros = { ...source, metros: { ...source.metros, ...(await extraMetros(read)) } };
-  const ctx = { read, prev, now, full, getJson, wait, log, warn, note, metros, eras: await read("eras.json"), champs: await read("champions.json") };
+  const ctx = { read, prev, now, full, accept, getJson, wait, log, warn, note, metros, eras: await read("eras.json"), champs: await read("champions.json") };
   const teams = [];
   const leagues = {};
   const held = [];
@@ -389,6 +391,12 @@ export async function build({ prev = null, now = new Date(), full = false, accep
       const problems = checkLeague(old, r.data, { ...r, names });
       if (problems.length && !accept.includes(league)) throw new Error(problems.join("; "));
       for (const p of problems) warn(`${league}: accepted although ${p}`);
+      // A missing logo is worth a look, not worth stopping for: the site draws the club's letters instead.
+      for (const t of r.teams.filter((t) => !t.logo)) {
+        const had = oldTeams.find((o) => o.key === t.key && o.logo);
+        if (had) Object.assign(t, { logo: had.logo, logoDark: had.logoDark });
+        else note(league, `${t.name} has no logo`);
+      }
       teams.push(...r.teams);
       leagues[league] = stampMoved(old, r.data, now, prev && resultsDay(new Date(prev.generatedAt)));
       const { seasons } = r.data;

@@ -89,12 +89,12 @@ describe("franchise histories", () => {
     expect(off).toEqual([]);
   });
 
-  it("balances wins and losses in every season since 1950", () => {
+  it("balances wins and losses in every season from 1980 through 2025", () => {
     // Uses the season's full field, which includes clubs that no longer exist, so check the modern era where all clubs are tracked.
     const off: string[] = [];
     for (const league of Object.keys(FIRST) as League[]) {
       for (const s of data.leagues[league]!.seasons) {
-        if (s.y < 1980 || s.live) continue;
+        if (s.y < 1980 || s.y > 2025) continue; // scripts/rules.mjs judges newer ones, one league at a time
         const rows = Object.values(s.rows);
         const diff = rows.reduce((a, r) => a + r[0] - r[1], 0);
         if (Math.abs(diff) > 2) off.push(`${league} ${s.y}: ${diff}`);

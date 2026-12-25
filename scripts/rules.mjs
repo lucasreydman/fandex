@@ -6,19 +6,24 @@
 
 export const gamesIn = (season) => Object.values(season.rows).reduce((a, r) => a + r[0] + r[1] + (r[2] ?? 0), 0);
 
+/** Records nobody can use, not even on purpose: a missing number, or two rows for one club. */
+export function unusable(rows, y) {
+  const problems = rows.filter((r) => !r.slice(2, 5).every((n) => Number.isInteger(n) && n >= 0)).map((r) => `${y} has an impossible record for ${r[1]}`);
+  const keys = rows.map((r) => r[0]).filter(Boolean);
+  if (new Set(keys).size !== keys.length) problems.push(`${y} lists a club twice`);
+  return problems;
+}
+
 /** Problems inside one season, from rows of [key, name, wins, losses, ties]. */
 export function checkSeason(rows, { y, maxGames, recent }) {
   const W = rows.reduce((a, r) => a + r[2], 0);
   const L = rows.reduce((a, r) => a + r[3], 0);
-  const problems = [];
+  const problems = unusable(rows, y);
   // Every game has one winner and one loser. Early records have a few holes, so allow a little slack there.
   if (Math.abs(W - L) > (recent ? 1 : Math.max(2, 0.01 * W))) problems.push(`${y} has ${W} wins but ${L} losses`);
   for (const [, name, w, l, t] of rows) {
-    if (![w, l, t].every((n) => Number.isInteger(n) && n >= 0)) problems.push(`${y} has an impossible record for ${name}`);
-    else if (w + l + t > maxGames) problems.push(`${y} has ${w + l + t} games for ${name}`);
+    if (w + l + t > maxGames) problems.push(`${y} has ${w + l + t} games for ${name}`);
   }
-  const keys = rows.map((r) => r[0]).filter(Boolean);
-  if (new Set(keys).size !== keys.length) problems.push(`${y} lists a club twice`);
   return problems;
 }
 
