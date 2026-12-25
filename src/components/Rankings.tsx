@@ -14,6 +14,11 @@ function formerNames(s: TeamStat): string {
   return [...new Set(s.series.map((p) => p.as).filter(Boolean))].join(", ");
 }
 
+/** Where a team stands among all of them on a figure that is measured against its own league. */
+function standing(result: Result, s: TeamStat, by: "z" | "avgZ"): number {
+  return 1 + result.teams.filter((t) => t[by] > s[by]).length;
+}
+
 type SortKey = "rank" | "pct" | "titles" | "finalsLost" | "seasons";
 
 const COLS: { key: SortKey; label: string; title: string; hide?: string; get: (s: TeamStat) => number }[] = [
@@ -164,6 +169,9 @@ export function Rankings({
                       <p className="num mt-2 text-[12px] leading-4 text-ink-3">
                         {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · #{s.leagueRank} in the {s.team.league} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
                         {formerNames(s) && <> · includes {formerNames(s)}</>}
+                      </p>
+                      <p className="num mt-1 text-[12px] leading-4 text-ink-3">
+                        Against its own league: #{standing(result, s, "z")} of {result.teams.length} teams for overall record, #{standing(result, s, "avgZ")} for a typical season
                       </p>
                     </div>
                   </motion.div>
