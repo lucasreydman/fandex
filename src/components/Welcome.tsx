@@ -2,16 +2,18 @@
 
 import { ArrowLeft, ArrowRight, Dices } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { randomPicks } from "@/lib/fan";
 import type { Picks, State } from "@/lib/state";
+import { MORE } from "@/lib/types";
 import type { League, Team } from "@/lib/types";
-import { randomPicks, TeamBrowser } from "./TeamPicker";
+import { TeamBrowser } from "./TeamPicker";
 import type { PickerView } from "./TeamPicker";
 import { EASE, Logo, Wordmark } from "./ui";
-import { Ruler, Stepper } from "./YearDial";
+import { typedYear, YearEntry } from "./YearDial";
 
 /**
- * First-visit setup: a birth year, then teams league by league, then straight to
+ * First-visit setup: a birth year, which starts empty, then teams league by league, then straight to
  * the scorecard. Any league can be skipped, and picking a city fills them all.
  * The sheet keeps one size throughout, so moving between steps never makes it jump.
  */
@@ -29,16 +31,19 @@ export function Welcome({
   onDone: (finished: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const nextRef = useRef<HTMLButtonElement>(null);
   const [step, setStep] = useState<1 | 2>(1);
   const [view, setView] = useState<PickerView>("NFL");
+  const [typed, setTyped] = useState("");
+  // Set after going down the whole line without picking anyone.
+  const [nobody, setNobody] = useState(false);
+  const year = typedYear(typed, min, max);
   const byKey = useMemo(() => new Map(teams.map((t) => [t.key, t])), [teams]);
   const chosen = leagues.map((l) => state.picks[l]).filter(Boolean) as string[];
 
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) { d.showModal(); nextRef.current?.focus({ preventScroll: true }); }
+    if (open && !d.open) { d.showModal(); d.querySelector("input")?.focus({ preventScroll: true }); }
     if (!open && d.open) d.close();
   }, [open]);
 
@@ -51,8 +56,25 @@ export function Welcome({
     return () => d.removeEventListener("cancel", onCancel);
   }, [onDone]);
 
-  const primary = "flex h-11 items-center gap-2 rounded-[10px] bg-ink px-5 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-40";
-  const quiet = "flex h-11 items-center gap-2 rounded-[10px] px-3 text-[14px] text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink";
+  const next = () => {
+    if (year === null) return;
+    set({ mode: "birth", year });
+    setStep(2);
+  };
+  // With a keyboard, step 2 starts in the search box. On a touch screen that would open the phone's keyboard over the logos, so the heading takes the focus.
+  const arrive = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    const typing = window.matchMedia("(pointer: fine)").matches ? el.parentElement?.querySelector("input") : null;
+    (typing ?? el.querySelector("h2"))?.focus({ preventScroll: true });
+  }, []);
+  const hint = nobody && !chosen.length
+    ? "Pick at least one team to get your number"
+    : view !== "city" && MORE.includes(view)
+      ? "The rest are optional. Add any you follow"
+      : "One per league. Skip any you don’t follow, or pick your city to take them all";
+
+  const primary = "flex h-11 items-center gap-2 whitespace-nowrap rounded-[10px] bg-ink px-5 max-sm:px-4 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-40";
+  const quiet = "flex h-11 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[14px] max-sm:px-2 text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink";
 
   return (
     <dialog
@@ -61,7 +83,7 @@ export function Welcome({
       className="m-auto w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]"
     >
       <div className="flex h-[min(700px,calc(100dvh-32px))] flex-col">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-6">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-6 max-sm:px-4 [@media(max-height:520px)]:h-11">
           <Wordmark />
           <span className="num text-[12px] text-ink-3">Step {step} of 2</span>
         </div>
@@ -75,26 +97,23 @@ export function Welcome({
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
         {step === 1 ? (
-          <div className="flex flex-1 flex-col justify-center px-6 py-8 sm:px-10">
-            <h2 className="display text-[36px] leading-[1.05] text-ink sm:text-[44px]">What year were you born</h2>
-            <p className="mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center]">
+            <h2 className="display text-[34px] leading-[1.05] text-ink sm:text-[44px]">What year were you born</h2>
+            <p className="mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden">
               Fandex adds up every season your teams have played since. You can switch to all time or any span of years afterwards
             </p>
-            <div className="mt-6">
-              <Stepper value={state.year} min={min} max={max} onChange={(v) => set({ mode: "birth", year: Math.max(min, Math.min(max, v)) })} label="Birth year" />
-            </div>
-            <div className="mt-4">
-              <Ruler min={min} max={max} value={state.year} label="Birth year" onChange={(v) => set({ mode: "birth", year: v })} />
+            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none">
+              <YearEntry text={typed} onText={setTyped} onEnter={next} min={min} max={max} label="Birth year" />
             </div>
           </div>
         ) : (
           <>
-            <div className="px-6 pb-4 pt-6 sm:px-10">
-              <h2 className="display text-[36px] leading-[1.05] text-ink sm:text-[44px]">Who do you root for</h2>
-              <div className="mt-3 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
-                <p className="text-[15px] leading-[22px] text-ink-2">One per league. Skip any you don’t follow, or pick your city to take them all</p>
+            <div ref={arrive} className="[@media(max-height:520px)]:sr-only px-4 pb-3 pt-5 sm:px-10 sm:pb-4 sm:pt-6">
+              <h2 tabIndex={-1} className="display text-[34px] leading-[1.05] text-ink outline-none sm:text-[44px]">Who do you root for</h2>
+              <div className="mt-2 flex min-h-11 items-start gap-x-4 sm:mt-3 sm:items-center sm:min-h-16 sm:flex-wrap sm:content-start sm:gap-y-2 lg:min-h-8">
+                <p role="status" className="text-[15px] leading-[22px] text-ink-2">{hint}</p>
                 {chosen.length > 0 && (
-                  <span className="flex items-center gap-2">
+                  <span className="flex items-center gap-2 max-sm:hidden">
                     {chosen.map((k) => <Logo key={k} team={byKey.get(k)!} size={28} />)}
                   </span>
                 )}
@@ -107,7 +126,12 @@ export function Welcome({
               onChange={(p: Picks) => set({ picks: p })}
               view={view}
               setView={setView}
-              onComplete={(p) => { if (leagues.some((l) => p[l])) onDone(true); }}
+              onComplete={(p) => {
+                if (leagues.some((l) => p[l])) return onDone(true);
+                // Every league skipped: say so and start the line again.
+                setNobody(true);
+                setView(leagues[0]);
+              }}
               className="min-h-0 flex-1 border-t border-line"
             />
           </>
@@ -115,29 +139,29 @@ export function Welcome({
         </motion.div>
         </AnimatePresence>
 
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-6 py-4">
+        <div className="flex shrink-0 items-center justify-between gap-1 border-t border-line px-3 py-3 sm:gap-2 sm:px-6 sm:py-4 [@media(max-height:520px)]:py-2">
           {step === 1 ? (
             <>
               <button type="button" className={quiet} onClick={() => onDone(false)}>Just browse</button>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 sm:gap-2">
                 <button type="button" className={quiet} onClick={() => { set({ mode: "all" }); setStep(2); }}>Use all time</button>
-                <button ref={nextRef} type="button" className={primary} onClick={() => { set({ mode: "birth" }); setStep(2); }}>
-                  Next <ArrowRight size={16} strokeWidth={1.5} />
+                <button type="button" className={primary} disabled={year === null} onClick={next}>
+                  Next <ArrowRight size={16} strokeWidth={1.5} className="max-[374px]:hidden" />
                 </button>
               </div>
             </>
           ) : (
             <>
               <div className="flex items-center gap-1">
-                <button type="button" className={quiet} onClick={() => setStep(1)}>
-                  <ArrowLeft size={16} strokeWidth={1.5} /> Back
+                <button type="button" aria-label="Back" className={`${quiet} max-sm:w-11 max-sm:justify-center`} onClick={() => setStep(1)}>
+                  <ArrowLeft size={16} strokeWidth={1.5} /> <span className="max-sm:hidden">Back</span>
                 </button>
                 <button type="button" className={quiet} onClick={() => set({ picks: randomPicks(teams, leagues) })}>
-                  <Dices size={16} strokeWidth={1.5} /> Random
+                  <Dices size={16} strokeWidth={1.5} className="max-[374px]:hidden" /> Random
                 </button>
               </div>
-              <button type="button" className={`${primary} max-sm:w-full max-sm:justify-center`} disabled={!chosen.length} onClick={() => onDone(true)}>
-                {chosen.length ? "Show my Fandex" : "Pick a team"} {chosen.length > 0 && <ArrowRight size={16} strokeWidth={1.5} />}
+              <button type="button" className={primary} disabled={!chosen.length} onClick={() => onDone(true)}>
+                {chosen.length ? "Show my Fandex" : "Pick a team"} {chosen.length > 0 && <ArrowRight size={16} strokeWidth={1.5} className="max-[374px]:hidden" />}
               </button>
             </>
           )}
