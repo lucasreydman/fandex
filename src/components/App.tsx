@@ -249,6 +249,15 @@ function Board({ state, set, picks, counted, whole }: {
     return curve(data, { from: MIN, to: MAX, ...scoring }, picks, MIN, MAX - 2);
   }, [curveKey, rest]);
 
+  // Every title your teams have won, so the birth-year chart can count the ones another birthday would have seen.
+  const titleYears = useMemo(() => picks.flatMap((key) => {
+    const team = data.teams.find((t) => t.key === key);
+    if (!team || state.off.includes(team.league) || (team.inactive && !state.includeInactive)) return [];
+    return data.leagues[team.league]!.seasons
+      .filter((s) => (state.includeLive || !s.live) && (s.champ === key || s.also?.some((a) => a.champ === key)))
+      .map((s) => s.y);
+  }), [picks, state.off, state.includeInactive, state.includeLive]);
+
   const eraLabel = state.mode === "all" ? "all time" : state.mode === "custom" ? `${options.from} to ${options.to}` : `since ${options.from}`;
   const top = result.teams[0];
   const bottom = result.teams[result.teams.length - 1];
@@ -260,7 +269,7 @@ function Board({ state, set, picks, counted, whole }: {
           <>
             <Scorecard result={result} fan={fan} eraLabel={eraLabel} />
             {charted && points.length > 1 && (
-              <Curve points={points} current={state.year} onPick={(y) => set({ year: y })} />
+              <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} />
             )}
           </>
         ) : (
