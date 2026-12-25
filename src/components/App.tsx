@@ -102,6 +102,15 @@ export function App() {
     return curve(data, { ...rest, from: MIN, to: MAX, leagues: LEAGUES.filter((l) => !off.includes(l)) }, keys, MIN, MAX);
   }, [curveKey]);
 
+  // Every title your teams have won, so the birth-year chart can count the ones another birthday would have seen.
+  const titleYears = useMemo(() => picks.flatMap((key) => {
+    const team = data.teams.find((t) => t.key === key);
+    if (!team || state.off.includes(team.league) || (team.inactive && !state.includeInactive)) return [];
+    return data.leagues[team.league]!.seasons
+      .filter((s) => (state.includeLive || !s.live) && (s.champ === key || s.also?.some((a) => a.champ === key)))
+      .map((s) => s.y);
+  }), [picks, state.off, state.includeInactive, state.includeLive]);
+
   const lead = picks.length ? data.teams.find((t) => t.key === picks[0]) : undefined;
   const accent = state.teamColors && lead ? teamAccent(lead.color, lead.alt, theme === "dark") : null;
   const style = accent ? ({ "--accent": accent.accent, "--accent-ink": accent.ink } as React.CSSProperties) : undefined;
@@ -165,7 +174,7 @@ export function App() {
                 <>
                   <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={state.mode === "birth" ? deferred.from : null} />
                   {state.mode === "birth" && points.length > 1 && (
-                    <Curve points={points} current={state.year} onPick={(y) => set({ year: y })} />
+                    <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} />
                   )}
                 </>
               ) : (

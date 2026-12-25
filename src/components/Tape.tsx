@@ -1,16 +1,27 @@
 "use client";
 
 import clsx from "clsx";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { heat } from "@/lib/color";
 import { seasonLabel } from "@/lib/engine";
 import type { League, SeasonPoint } from "@/lib/types";
+import { useScrub } from "./scrub";
 import { Pennant, pct, rating, record } from "./ui";
+
+/** A finger this many pixels from a season still means that season. */
+const TOUCH_REACH = 14;
+
+/** One season in words, for the line under a chart. */
+export function seasonText(p: SeasonPoint): string {
+  return `${record(p.w, p.l, p.t)} · ${pct(p.pct)}${rating(p.z)}${p.champ ? " · champions" : p.runnerUp ? " · lost the final" : ""}${p.live ? " · in progress" : ""}`;
+}
 
 /**
  * The season tape: one cell per season, red for bad years through green
  * for great ones, a pennant over every title. Columns line up across teams when
- * they share the same first and last year.
+ * they share the same first and last year. A tap or a click keeps a season's
+ * record on show until the same one is tapped again.
  */
 export function Tape({
   league, series, first, last, height = 28, readout = true,
@@ -22,21 +33,62 @@ export function Tape({
   height?: number;
   readout?: boolean;
 }) {
-  const [hover, setHover] = useState<SeasonPoint | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState<number | null>(null);
   const byYear = new Map(series.map((p) => [p.y, p]));
   const years: number[] = [];
   for (let y = first; y <= last; y++) years.push(y);
   const gap = years.length > 60 ? 1 : 2;
-  const shown = hover ?? null;
+  const pin = pinned == null ? undefined : byYear.get(pinned);
+  const shown = (hover == null ? undefined : byYear.get(hover)) ?? pin;
+  const titles = series.filter((p) => p.champ).length;
+
+  const yearAt = (clientX: number, reach: number): number | null => {
+    const box = ref.current!.getBoundingClientRect();
+    const step = box.width / years.length;
+    const at = (clientX - box.left) / step;
+    let best: number | null = null;
+    let near = Infinity;
+    for (const p of series) {
+      // Distance from the pointer to the season's own cell, zero when it is over it.
+      const d = Math.max(0, Math.abs(p.y - first + 0.5 - at) - 0.5) * step;
+      if (d < near) { near = d; best = p.y; }
+    }
+    return near <= reach ? best : null;
+  };
+  const scrub = useScrub({
+    onHover: (e) => setHover(e && yearAt(e.clientX, 0)),
+    onPick: (e, slide, touch) => {
+      const y = yearAt(e.clientX, touch ? TOUCH_REACH : 0);
+      if (y != null) setPinned(!slide && y === pinned ? null : y);
+    },
+  });
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape") return setPinned(null);
+    const i = pin ? series.indexOf(pin) : series.length;
+    const to = ({ ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: series.length - 1 } as Record<string, number>)[e.key];
+    if (to === undefined || !series.length) return;
+    e.preventDefault();
+    setPinned(series[Math.max(0, Math.min(series.length - 1, to))].y);
+  };
+  const say = (p: SeasonPoint) => `${seasonLabel(league, p.y)}${p.as ? ` · ${p.as}` : ""} · ${seasonText(p)}`;
 
   return (
     <div className="min-w-0">
       <div
-        className="flex items-end pt-3"
+        ref={ref}
+        className="flex touch-pan-y select-none items-end pt-3"
         style={{ gap }}
-        onPointerLeave={() => setHover(null)}
-        role="img"
-        aria-label={`Season by season, ${first} to ${last}. ${series.filter((p) => p.champ).length} titles.`}
+        {...scrub}
+        onKeyDown={onKeyDown}
+        tabIndex={0}
+        role="slider"
+        aria-label={`Season by season, ${first} to ${last}. ${titles} ${titles === 1 ? "title" : "titles"}`}
+        aria-valuemin={first}
+        aria-valuemax={last}
+        aria-valuenow={pin?.y ?? last}
+        aria-valuetext={pin ? say(pin) : "No season chosen"}
       >
         {years.map((y) => {
           const p = byYear.get(y);
@@ -44,14 +96,12 @@ export function Tape({
           return (
             <span
               key={y}
-              onPointerEnter={() => setHover(p)}
-              onPointerDown={() => setHover(p)}
               className={clsx(
                 "relative min-w-0 flex-1 rounded-[2px] transition-[background-color,opacity] duration-300",
-                hover && hover.y !== y && "opacity-55",
+                hover != null && hover !== y && "opacity-55",
                 p.live && "opacity-70",
               )}
-              style={{ height, background: heat(p.z) }}
+              style={{ height, background: heat(p.z), outline: pin === p ? "1.5px solid var(--text)" : undefined, zIndex: pin === p ? 1 : undefined }}
             >
               {p.champ && <Pennant size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink" />}
               {p.runnerUp && !p.champ && <Pennant hollow size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink-2" />}
@@ -60,13 +110,10 @@ export function Tape({
         })}
       </div>
       {readout && (
-        <div className="num mt-1 flex h-4 justify-between text-[12px] leading-4 text-ink-3">
+        // Two lines are kept free where the longest record would wrap, so nothing below moves.
+        <div className="num mt-1 flex h-8 justify-between text-[12px] leading-4 text-ink-3 lg:h-4">
           {shown ? (
-            <span className="text-ink-2">
-              {seasonLabel(league, shown.y)}{shown.as ? ` · ${shown.as}` : ""} · {record(shown.w, shown.l, shown.t)} · {pct(shown.pct)}{rating(shown.z)}
-              {shown.champ ? " · champions" : shown.runnerUp ? " · lost the final" : ""}
-              {shown.live ? " · in progress" : ""}
-            </span>
+            <span className="text-ink-2">{say(shown)}</span>
           ) : (
             <>
               <span>{seasonLabel(league, Math.max(first, series[0]?.y ?? first))}</span>
