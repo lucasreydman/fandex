@@ -131,3 +131,33 @@ describe("the birth-year curve", () => {
     expect(some[0].index).toBeCloseTo(summarize(compute(past, { ...base, from: 1990 }), ["nba-ny"])!.index, 6);
   });
 });
+
+describe("the fan's totals", () => {
+  const since1990 = compute(past, { ...base, from: 1990 });
+
+  it("counts a soccer draw as half a win for a fan and a city, as for a team", () => {
+    const timbers = since1990.byKey.get("mls-por")!;
+    expect(timbers.t).toBeGreaterThan(100);
+    expect(summarize(since1990, ["mls-por"])!.pct).toBeCloseTo(timbers.pct, 10);
+    // Austin FC is the only team Austin has ever had.
+    const austin = since1990.metros.find((m) => m.name === "Austin")!;
+    expect(austin.teams).toHaveLength(1);
+    expect(austin.pct).toBeCloseTo(austin.teams[0].pct, 10);
+    // A tie in football is left out, so mixing leagues only halves the soccer draws.
+    const bears = since1990.byKey.get("nfl-chi")!;
+    const both = summarize(since1990, ["mls-por", "nfl-chi"])!;
+    expect(both.pct).toBeCloseTo((timbers.w + timbers.t / 2 + bears.w) / (timbers.w + timbers.l + timbers.t + bears.w + bears.l), 10);
+  });
+
+  it("keeps the best and worst year when one pick is a young club", () => {
+    const chicago = ["nfl-chi", "nba-chi", "mlb-chc"];
+    const before = summarize(since1990, chicago)!;
+    const after = summarize(since1990, [...chicago, "nhl-utah"])!;
+    // The Bulls' 72-10 season is 1995-96, filed under 1996.
+    expect(summarize(since1990, ["nba-chi"])!.bestYear!.y).toBe(1996);
+    // Utah's one season is 2024-25, so it can only have a say in 2025.
+    expect(after.bestYear!.y).toBe(before.bestYear!.y);
+    expect(after.worstYear!.y).toBe(before.worstYear!.y);
+    expect(before.bestYear!.y).toBeLessThan(2024);
+  });
+});

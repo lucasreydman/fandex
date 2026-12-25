@@ -4,7 +4,7 @@ import NumberFlow from "@number-flow/react";
 import { Check, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { seasonLabel, verdict } from "@/lib/engine";
+import { verdict } from "@/lib/engine";
 import type { FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -205,19 +205,14 @@ export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanS
         {(fan.bestYear || fan.worstYear) && fan.picks.length > 0 && (
           <p className="mt-4 text-[13px] leading-5 text-ink-2">
             {fan.bestYear && (
-              <>Best year to be you: <span className="num text-ink">{yearLabel(fan, fan.bestYear.y)}</span>. </>
+              <>Best year to be you: <span className="num text-ink">{fan.bestYear.y}</span>. </>
             )}
             {fan.worstYear && fan.worstYear.y !== fan.bestYear?.y && (
-              <>Worst: <span className="num text-ink">{yearLabel(fan, fan.worstYear.y)}</span></>
+              <>Worst: <span className="num text-ink">{fan.worstYear.y}</span></>
             )}
           </p>
         )}
       </div>
     </section>
   );
-}
-
-function yearLabel(fan: FanSummary, y: number): string {
-  // With one team, use that league's season naming; across leagues a plain year is clearer.
-  return fan.picks.length === 1 ? seasonLabel(fan.picks[0].team.league, y) : String(y);
 }

@@ -101,6 +101,9 @@ export interface TeamStat {
   l: number;
   t: number;
   pct: number;
+  /** The two halves of pct, for adding teams together: wins, with a soccer draw as half, and the games that count. */
+  won: number;
+  played: number;
   z: number;
   avgZ: number;
   elite: number;
@@ -128,6 +131,8 @@ export interface CitySpell {
   w: number;
   l: number;
   pct: number;
+  won: number;
+  played: number;
   titles: number;
   finalsLost: number;
   composite: number;
@@ -172,6 +177,7 @@ export interface FanSummary {
   happier: number;
   sadder: number;
   twin: MetroStat | null;
+  /** Filed under the year the season ended: 1995-96 is 1996. */
   bestYear: { y: number; z: number } | null;
   worstYear: { y: number; z: number } | null;
 }

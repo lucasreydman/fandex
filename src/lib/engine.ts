@@ -12,8 +12,16 @@ const SEASON_Z_SCALE = 1.6;
 // score, thirty keep 88%. It stops a young expansion team outranking decades of work.
 const PRIOR_SEASONS = 4;
 
+/** Leagues whose seasons start in autumn and end in spring. */
+const SPLIT: League[] = ["NBA", "NHL", "PWHL"];
+
+/** The year people file a season under: the one its title was won in, or for football the one it started in. */
+export function endYear(league: League, y: number): number {
+  return SPLIT.includes(league) ? y + 1 : y;
+}
+
 export function seasonLabel(league: League, y: number): string {
-  return league === "NBA" || league === "NHL" || league === "PWHL" ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : String(y);
+  return SPLIT.includes(league) ? `${y}-${String((y + 1) % 100).padStart(2, "0")}` : String(y);
 }
 
 /** What the franchise was called, and where it played, in the season that started in year y. */
@@ -69,7 +77,7 @@ function line(s: Season, key: string, draws: boolean, k: number): Line | null {
 /** Running totals. Only ever added to, so a span can grow a season at a time. */
 class Totals {
   seasons = 0; w = 0; l = 0; t = 0; titles = 0; finalsLost = 0; elite = 0; dud = 0;
-  private won = 0; private played = 0; private zSum = 0; private kSum = 0; private surplus = 0;
+  won = 0; played = 0; private zSum = 0; private kSum = 0; private surplus = 0;
   private draws: boolean;
   constructor(draws: boolean) { this.draws = draws; }
   add(p: Line) {
@@ -113,6 +121,10 @@ function scorer(league: Totals[], weights: Weights) {
 function place(composite: number, min: number, max: number): number {
   return max > min ? ((composite - min) / (max - min)) * 100 : 50;
 }
+/** Win rate across several teams, by the same rule as each one's own. */
+function winRate(teams: { won: number; played: number }[]): number {
+  return teams.reduce((a, s) => a + s.won, 0) / teams.reduce((a, s) => a + s.played, 0);
+}
 const clamp = (n: number) => Math.max(0, Math.min(100, n));
 
 /** The seasons of a league that count, and how much each weighs. */
@@ -155,7 +167,7 @@ export function compute(data: Dataset, opts: Options): Result {
       rows.push({
         totals, points,
         stat: {
-          team, seasons: totals.seasons, w: totals.w, l: totals.l, t: totals.t, pct: totals.pct, z: 0, avgZ: totals.avgZ,
+          team, seasons: totals.seasons, w: totals.w, l: totals.l, t: totals.t, pct: totals.pct, won: totals.won, played: totals.played, z: 0, avgZ: totals.avgZ,
           elite: totals.elite, dud: totals.dud, titles: totals.titles, finalsLost: totals.finalsLost,
           titleZ: 0, composite: 0, index: 0, rank: 0, leagueRank: 0, series: points,
         },
@@ -179,7 +191,7 @@ export function compute(data: Dataset, opts: Options): Result {
           team: r.stat.team, stat: r.stat, metro,
           name: last.as ?? r.stat.team.name,
           first: points[0].y, last: last.y,
-          seasons: t.seasons, w: t.w, l: t.l, pct: t.pct, titles: t.titles, finalsLost: t.finalsLost,
+          seasons: t.seasons, w: t.w, l: t.l, pct: t.pct, won: t.won, played: t.played, titles: t.titles, finalsLost: t.finalsLost,
           composite: score(t).composite, index: 0,
           current: metro === home && metro === r.stat.team.metro && !r.stat.team.inactive,
         });
@@ -206,13 +218,11 @@ export function compute(data: Dataset, opts: Options): Result {
     // Weighted by seasons, so a two-year stopover doesn't count like a sixty-year stay.
     const n = teams.reduce((a, s) => a + s.seasons, 0);
     const composite = teams.reduce((a, s) => a + s.composite * s.seasons, 0) / n;
-    const w = teams.reduce((a, s) => a + s.w, 0);
-    const l = teams.reduce((a, s) => a + s.l, 0);
     const m = data.metros[name];
     teams.sort((a, b) => Number(b.current) - Number(a.current) || b.composite - a.composite);
     return {
       name, lat: m.lat, lon: m.lon, region: m.region, teams, composite, index: clamp(toIndex(composite)),
-      pct: w / (w + l), titles: teams.reduce((a, s) => a + s.titles, 0),
+      pct: winRate(teams), titles: teams.reduce((a, s) => a + s.titles, 0),
       finalsLost: teams.reduce((a, s) => a + s.finalsLost, 0), rank: 0,
     };
   });
@@ -226,22 +236,18 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
   if (!chosen.length) return null;
   const composite = chosen.reduce((a, s) => a + s.composite, 0) / chosen.length;
   const index = clamp(place(composite, result.min, result.max));
-  const w = chosen.reduce((a, s) => a + s.w, 0);
-  const l = chosen.reduce((a, s) => a + s.l, 0);
 
-  // The year your teams were collectively at their best and worst, weighted so each team counts the same.
-  const byYear = new Map<number, { z: number; n: number }>();
+  // The year your teams were collectively at their best and worst. A team that did not play
+  // counts as an average one, so a lone hot team doesn't win and a young club rules nothing out.
+  const byYear = new Map<number, number>();
   for (const s of chosen) for (const p of s.series) {
-    const e = byYear.get(p.y) ?? { z: 0, n: 0 };
-    e.z += p.z; e.n++; byYear.set(p.y, e);
+    if (p.live) continue;
+    const y = endYear(s.team.league, p.y);
+    byYear.set(y, (byYear.get(y) ?? 0) + p.z / chosen.length);
   }
   let bestYear: FanSummary["bestYear"] = null;
   let worstYear: FanSummary["worstYear"] = null;
-  // Only years when every team that could play did, so one hot team in a lone season doesn't win.
-  const full = Math.max(0, ...[...byYear.values()].map((e) => e.n));
-  for (const [y, e] of byYear) {
-    if (e.n < full) continue;
-    const z = e.z / e.n;
+  for (const [y, z] of byYear) {
     if (!bestYear || z > bestYear.z) bestYear = { y, z };
     if (!worstYear || z < worstYear.z) worstYear = { y, z };
   }
@@ -256,7 +262,7 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
     elite: chosen.reduce((a, s) => a + s.elite, 0),
     dud: chosen.reduce((a, s) => a + s.dud, 0),
     seasons: chosen.reduce((a, s) => a + s.seasons, 0),
-    pct: w / (w + l),
+    pct: winRate(chosen),
     happier: result.metros.filter((m) => Math.round(m.index) > Math.round(index)).length,
     sadder: result.metros.filter((m) => Math.round(m.index) < Math.round(index)).length,
     twin, bestYear, worstYear,
