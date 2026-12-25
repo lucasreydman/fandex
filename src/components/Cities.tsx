@@ -57,13 +57,16 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
   const close = home ? nearest(result.metros, home[0], home[1]).filter((n) => n.m !== shown && n.d * scale < TIGHT).map((n) => n.m) : [];
 
   const spot = active && points[active.name];
-  const text = active ? `${active.name} · ${Math.round(active.index)}` : "";
+  const text = active ? `${active.name} · city score ${Math.round(active.index)}` : "";
   const fontSize = 13 / scale;
   // Half the label's width, near enough to keep it inside the map at either edge.
   const half = text.length * fontSize * 0.29 + 4;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <p className="text-pretty text-[13px] leading-5 text-ink-2 lg:col-span-2">
+        City score, from 0 to 100, counting every team a city has had in these years{mine.size > 0 && ". Not the % on your card, which is how many fans had it worse"}
+      </p>
       <div className="min-w-0">
         <div className="overflow-hidden rounded-[16px] border border-line bg-card">
           <svg
@@ -71,7 +74,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
             viewBox={`0 0 ${map.w} ${map.h}`}
             className="block w-full cursor-pointer touch-manipulation"
             role="img"
-            aria-label="Map of fan luck by city across the United States and Canada. The list of cities holds the same scores"
+            aria-label="Map of city scores across the United States and Canada. The list of cities holds the same scores"
             onPointerMove={(e) => { if (e.pointerType !== "touch") setHover(cityAt(e)); }}
             onPointerLeave={() => setHover(null)}
             onClick={(e) => { const name = cityAt(e); if (name) setSelected(name); }}
@@ -183,7 +186,7 @@ function CityCard({ m, total, close, onPick }: { m: MetroStat; total: number; cl
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <h3 className="text-[20px] font-medium leading-7 text-ink">{m.name}</h3>
         <p className="num text-[13px] text-ink-2">
-          #{m.rank} of cities · luck {Math.round(m.index)} · {pct(m.pct)} · {m.titles} {m.titles === 1 ? "title" : "titles"} · {m.finalsLost} {m.finalsLost === 1 ? "final" : "finals"} lost
+          #{m.rank} of cities · city score {Math.round(m.index)} · {pct(m.pct)} · {m.titles} {m.titles === 1 ? "title" : "titles"} · {m.finalsLost} {m.finalsLost === 1 ? "final" : "finals"} lost
         </p>
       </div>
       {close.length > 0 && (

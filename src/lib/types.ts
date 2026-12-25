@@ -114,11 +114,14 @@ export interface TeamStat {
   finalsLost: number;
   titleZ: number;
   composite: number;
+  /** The team score: 0 is the worst franchise in the span, 100 the best. */
   index: number;
   rank: number;
   leagueRank: number;
   /** The season of its latest title on record, inside the span or not. afl marks an AFL title of 1960-65. */
   lastTitle: { y: number; afl?: boolean } | null;
+  /** The latest one won in the years being scored. */
+  lastTitleHere: TeamStat["lastTitle"];
   series: SeasonPoint[];
 }
 
@@ -172,6 +175,8 @@ export interface Missing {
 }
 
 export interface Result {
+  /** The last year chosen. */
+  to: number;
   teams: TeamStat[];
   byKey: Map<string, TeamStat>;
   /** Every franchise that is not in teams. */
@@ -186,7 +191,7 @@ export interface FanSummary {
   picks: TeamStat[];
   /** Teams the fan picked that are not part of the number. */
   skipped: Missing[];
-  composite: number;
+  /** The share of fans who had it worse, 1 to 99. Not the 0 to 100 line that teams and cities are scored on. */
   index: number;
   titles: number;
   /** Titles an average club would have won in the same seasons. */
@@ -196,12 +201,16 @@ export interface FanSummary {
   dud: number;
   seasons: number;
   pct: number;
-  happier: number;
-  sadder: number;
-  twin: MetroStat | null;
   /** Filed under the year the season ended: 1995-96 is 1996. */
   bestYear: { y: number; z: number } | null;
   worstYear: { y: number; z: number } | null;
+}
+
+/** A mark on the card's row: a city and its teams in the fan's leagues, or one team, with the number a fan of them would have. */
+export interface CityLuck {
+  name: string;
+  teams: TeamStat[];
+  index: number;
 }
 
 /** A fan's number had they been born in year y. */

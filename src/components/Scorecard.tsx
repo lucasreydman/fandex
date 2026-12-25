@@ -1,22 +1,48 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { Check, Link2 } from "lucide-react";
+import clsx from "clsx";
+import { Check, ChevronDown, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { verdict } from "@/lib/engine";
-import { earlyDays, leftOut, story, teamLine, titleShare, verdictLine } from "@/lib/story";
-import type { FanSummary, Result } from "@/lib/types";
+import { cityLuck, standing, teamLuck } from "@/lib/engine";
+import { an, comparedWith, earlyDays, fanVerdict, leftOut, list, livedLike, story, teamLine, titleShare } from "@/lib/story";
+import type { CityLuck, FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
 
 /**
- * Where the fan lands among the cities, on one 0 to 100 line. Each city is a
- * thin mark at its score, and marks simply sit side by side where scores are
- * close. Moving the pointer or a finger anywhere along the line reads out the
+ * Where the fan lands among the cities, on the same line as their number: a city's mark
+ * is the number a fan of its teams would have. With one league each mark is a team instead,
+ * so the count agrees with the team's place in its league. Marks simply sit side by side where they
+ * are close. Moving the pointer or a finger anywhere along the line reads out the
  * nearest city, so there is nothing small to aim at.
  */
 function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
+  const leagues = fan.picks.map((s) => s.team.league);
+  const one = leagues.length === 1 ? leagues[0] : null;
+  const cities = useMemo(() => {
+    const own = fan.picks.map((s) => s.team.league);
+    return own.length === 1 ? teamLuck(result, own[0]) : cityLuck(result, own);
+  }, [result, fan.picks]);
+  // How the fan's own cities, or their one team, would do is beside the point, so the comparison is with the others.
+  const { twin, tally } = useMemo(() => {
+    const home = new Set([...fan.picks, ...fan.skipped].map((s) => s.team.metro));
+    const single = fan.picks.length === 1;
+    const others = cities.filter((c) => (single ? c.teams[0] !== fan.picks[0] : !home.has(c.name)));
+    const gap = (c: CityLuck) => Math.abs(c.index - fan.index);
+    const near = others.filter((c) => gap(c) <= 5);
+    const n = Math.round(fan.index);
+    const worse = others.filter((c) => Math.round(c.index) < n).length;
+    const better = others.filter((c) => Math.round(c.index) > n).length;
+    // Mixed cities can lean the other way from single fans near the middle: then the counts would only argue with the number.
+    const agrees = n >= 50 ? worse >= better : better >= worse;
+    return {
+      // Nobody at either end has lived like anyone else.
+      twin: near.length && worse && better ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null,
+      tally: !others.length || !agrees ? null : `${worse || "No"} other ${single ? (worse === 1 ? "team" : "teams") : worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
+    };
+  }, [cities, fan]);
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(640);
   const [hover, setHover] = useState<string | null>(null);
@@ -31,16 +57,16 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
     return () => ro.disconnect();
   }, []);
 
-  const active = result.metros.find((m) => m.name === hover) ?? null;
+  const active = cities.find((m) => m.name === hover) ?? null;
   const at = (index: number) => (index / 100) * width;
   const youX = at(fan.index);
 
   const scrub = (clientX: number) => {
     const box = ref.current?.getBoundingClientRect();
-    if (!box || !result.metros.length) return;
+    if (!box || !cities.length) return;
     const score = ((clientX - box.left) / box.width) * 100;
-    let best = result.metros[0];
-    for (const m of result.metros) if (Math.abs(m.index - score) < Math.abs(best.index - score)) best = m;
+    let best = cities[0];
+    for (const m of cities) if (Math.abs(m.index - score) < Math.abs(best.index - score)) best = m;
     setHover(best.name);
   };
 
@@ -57,10 +83,10 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
         onPointerDown={(e) => scrub(e.clientX)}
         onPointerLeave={() => setHover(null)}
         role="img"
-        aria-label={`Your score of ${Math.round(fan.index)} against ${result.metros.length} cities. ${fan.sadder} are lower, ${fan.happier} higher.`}
+        aria-label={`You are at ${Math.round(fan.index)}%, among ${cities.length} ${one ? `${one} teams` : "cities"}.${tally ? ` ${tally}.` : ""}${twin ? ` You’ve lived like ${livedLike(twin, leagues.length)}.` : ""}`}
       >
         <span className="absolute inset-x-0 bottom-0 h-px bg-line-2" />
-        {result.metros.map((m) => {
+        {cities.map((m) => {
           const on = active?.name === m.name;
           return (
             <span
@@ -93,29 +119,38 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
             className="num pointer-events-none absolute top-0 z-10 -translate-x-1/2 whitespace-nowrap rounded-[4px] bg-raised px-1.5 text-[12px] leading-5 text-ink ring-1 ring-line-2"
             style={{ left: labelX }}
           >
-            {active.name} · {Math.round(active.index)}
+            {active.name} · {Math.round(active.index)}%
           </span>
         )}
       </div>
       <div className="num mt-1 flex justify-between text-[12px] leading-4 text-ink-3">
-        <span>0</span>
-        <span>50</span>
-        <span>100</span>
+        <span>0%</span>
+        <span>50%</span>
+        <span>100%</span>
       </div>
-      <p className="mt-3 min-h-5 text-[13px] leading-5 text-ink-2">
-        {active ? (
-          <>
-            <span className="text-ink">{active.name}</span> is #{active.rank} of {result.metros.length} cities · {active.teams.length} {active.teams.length === 1 ? "team" : "teams"} · {active.titles} {active.titles === 1 ? "title" : "titles"} · {pct(active.pct)}
-          </>
-        ) : (
-          <>
-            Each mark is a city. {fan.sadder} had it worse than you, {fan.happier} had it better
-            {fan.twin ? <>, and you’ve lived like <span className="text-ink">{fan.twin.name}</span></> : null}
-          </>
-        )}
-      </p>
+      <p className="mt-2 text-[12px] leading-4 text-ink-3">Each mark is {one ? `${an(one)} ${one} team` : "a city"}</p>
+      {/* Both lines share one space, so reading a mark never changes the card's height. */}
+      <div className="mt-2 grid min-h-10 text-pretty text-[13px] leading-5 text-ink-2 *:[grid-area:1/1]">
+        <p className={clsx(active && "invisible")}>
+          {tally}
+          {twin && <>{tally && ". "}You’ve lived like <span className="text-ink">{livedLike(twin, leagues.length)}</span></>}
+        </p>
+        {active && <p><span className="text-ink">{active.name}</span> · {one ? place(result, active) : cityTeams(active)}</p>}
+      </div>
     </div>
   );
+}
+
+/** "4th best of 32 NFL teams". */
+function place(result: Result, { teams: [s] }: CityLuck): string {
+  const { place, of } = standing(result, s);
+  return `${place} of ${of} ${s.team.league} teams`;
+}
+
+/** "Broncos, Nuggets and Avalanche", or just how many when the list would run on. */
+function cityTeams(city: CityLuck): string {
+  const n = city.teams.length;
+  return n > 5 ? `${n} teams in your leagues` : list(city.teams.map((s) => s.team.nick));
 }
 
 function Stat({ label, value, lead, note, children }: { label: string; value?: number; lead?: string | null; note: string; children?: React.ReactNode }) {
@@ -139,16 +174,21 @@ export function Scorecard({ result, fan, eraLabel, born }: {
   born: number | null;
 }) {
   const [copied, setCopied] = useState(false);
-  const v = verdict(fan.index);
+  const [explained, setExplained] = useState(false);
+  const n = Math.round(fan.index);
+  const v = fanVerdict(fan);
   const titles = titleShare(fan);
   const lines = story(result, fan, born);
-  const early = earlyDays(result, born !== null);
+  const early = earlyDays(fan, born !== null);
   const uncounted = leftOut(fan.skipped, fan.picks.map((s) => s.team));
   const { first, last } = useMemo(() => {
     let a = Infinity, b = -Infinity;
     for (const s of fan.picks) for (const p of s.series) { a = Math.min(a, p.y); b = Math.max(b, p.y); }
     return { first: a, last: b };
   }, [fan.picks]);
+
+  // Teams that began after the fan was born have no luck to show from before that.
+  const since = born !== null && first > born ? `since ${first}` : eraLabel;
 
   const share = async () => {
     try {
@@ -162,19 +202,31 @@ export function Scorecard({ result, fan, eraLabel, born }: {
     <section aria-label="Your record" className="rounded-[16px] border border-line bg-card">
       <div className="p-6 md:p-8">
         <div className="flex items-center justify-between">
-          <span className="text-[13px] leading-5 text-ink-2">Fan luck, {eraLabel}</span>
+          <span className="text-[13px] leading-5 text-ink-2">Fan luck, {since}</span>
           <button type="button" onClick={share} className="-mr-2 flex h-8 items-center gap-2 rounded-[8px] px-2 text-[13px] text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink">
             {copied ? <Check size={16} strokeWidth={1.5} /> : <Link2 size={16} strokeWidth={1.5} />} {copied ? "Copied" : "Copy link"}
           </button>
         </div>
         <div className="mt-6 grid items-end gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-12">
           <div>
-            <div className="flex items-baseline gap-2">
-              <NumberFlow value={Math.round(fan.index)} className="display text-[112px] text-ink [--number-flow-mask-height:0.06em] md:text-[136px]" style={{ lineHeight: 0.86 }} />
-              <span className="display text-[28px] text-ink-3">/ 100</span>
+            <p className="text-[17px] leading-6 text-ink">Luckier than</p>
+            <div className="mt-3 flex items-baseline gap-1">
+              <NumberFlow value={n} className="display text-[112px] text-ink [--number-flow-mask-height:0.06em] md:text-[136px]" style={{ lineHeight: 0.86 }} />
+              <span className="display text-[44px] text-ink-3 md:text-[52px]">%</span>
             </div>
-            <h2 className="mt-4 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? verdictLine(fan)}</p>
+            <button
+              type="button"
+              aria-expanded={explained}
+              aria-controls="compared-with"
+              onClick={() => setExplained(!explained)}
+              className="-mt-0.5 flex min-h-10 items-center gap-1.5 pr-4 text-left text-[17px] leading-6 text-ink"
+            >
+              of fans
+              <ChevronDown size={16} strokeWidth={1.5} className={clsx("text-ink-2 transition-transform duration-200", explained && "rotate-180")} />
+            </button>
+            <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
+            <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
           </div>
           <CityScale result={result} fan={fan} />
         </div>
@@ -206,15 +258,15 @@ export function Scorecard({ result, fan, eraLabel, born }: {
           <HeatLegend />
         </div>
         <ul className="mt-4 grid gap-4">
-          {fan.picks.map((s) => (
-            <li key={s.team.key} className="grid items-center gap-x-6 gap-y-1 md:grid-cols-[300px_minmax(0,1fr)]">
+          {fan.picks.map((s) => ({ s, ...standing(result, s) })).map(({ s, place, of }) => (
+            <li key={s.team.key} className="grid grid-cols-[minmax(0,1fr)] items-center gap-x-6 gap-y-1 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[336px_minmax(0,1fr)]">
               <div className="flex min-w-0 items-center gap-3">
                 <Logo team={s.team} size={36} />
                 <div className="min-w-0">
                   <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
-                  {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{teamLine(s, born)}</div>}
+                  {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{teamLine(s, born, result.to)}</div>}
                   <div className="num text-[12px] leading-4 text-ink-3">
-                    Luck {Math.round(s.index)} · {record(s.w, s.l, s.t)} · {pct(s.pct)}
+                    {place.replace(/^[bw]/, (c) => c.toUpperCase())} of {of} · <span className="whitespace-nowrap">{record(s.w, s.l, s.t)}<span className="max-lg:hidden"> · {pct(s.pct)}</span></span>
                   </div>
                 </div>
               </div>

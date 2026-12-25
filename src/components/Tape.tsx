@@ -92,7 +92,8 @@ export function Tape({
       >
         {years.map((y) => {
           const p = byYear.get(y);
-          if (!p) return <span key={y} className="min-w-0 flex-1 rounded-[2px] border border-dashed border-line" style={{ height }} />;
+          // Over a long span the cells are thinner than a box's two sides, so a missing year is just a baseline.
+          if (!p) return <span key={y} className={clsx("min-w-0 flex-1", gap === 1 ? "border-b border-line-2" : "rounded-[2px] border border-dashed border-line")} style={{ height }} />;
           return (
             <span
               key={y}

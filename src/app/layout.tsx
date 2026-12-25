@@ -8,12 +8,12 @@ const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variabl
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://thefandex.vercel.app"),
-  title: "Fandex: every season, every team, one scale",
+  title: "Fandex: how lucky a sports fan are you?",
   description:
-    "Every NFL, NBA, MLB and NHL season since 1903, plus MLS, the WNBA, NWSL, PWHL and CFL, scored on one scale. Rank every franchise and city over any era, and see how good your own teams have been since you were born.",
+    "Pick your teams and the year you were born, and see how many fans had it worse. Every NFL, NBA, MLB and NHL season since 1903, plus MLS, the WNBA, NWSL, PWHL and CFL.",
   openGraph: {
-    title: "Fandex",
-    description: "Nine North American leagues on one scale. Pick your teams and your years.",
+    title: "How lucky a sports fan are you?",
+    description: "Pick your teams and the year you were born, and see how many fans had it worse",
     type: "website",
   },
 };

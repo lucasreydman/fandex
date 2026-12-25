@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { heatIndex } from "@/lib/color";
+import { standing } from "@/lib/engine";
 import { searchTeams } from "@/lib/search";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { Tape } from "./Tape";
@@ -15,9 +16,10 @@ function formerNames(s: TeamStat): string {
   return [...new Set(s.series.map((p) => p.as).filter(Boolean))].join(", ");
 }
 
-/** Where a team stands among all of them on a figure that is measured against its own league. */
-function standing(result: Result, s: TeamStat, by: "z" | "avgZ"): number {
-  return 1 + result.teams.filter((t) => t[by] > s[by]).length;
+/** How a team stands in its own league, on the score and on the two figures behind it. */
+function inLeague(result: Result, s: TeamStat): string {
+  const { place, of } = standing(result, s);
+  return `Against the ${of} ${s.team.league} teams: ${place} score, ${standing(result, s, "z").place} overall record, ${standing(result, s, "avgZ").place} typical season`;
 }
 
 type SortKey = "rank" | "pct" | "titles" | "finalsLost" | "seasons";
@@ -27,7 +29,7 @@ const COLS: { key: SortKey; label: string; title: string; hide?: string; get: (s
   { key: "pct", label: "Win rate", title: "Wins divided by wins plus losses. A soccer draw counts as half a win; other ties are left out", get: (s) => s.pct },
   { key: "titles", label: "Titles", title: "Championships won", get: (s) => s.titles },
   { key: "finalsLost", label: "Lost final", title: "Finals reached and lost", hide: "max-md:hidden", get: (s) => s.finalsLost },
-  { key: "rank", label: "Luck", title: "The overall score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
+  { key: "rank", label: "Score", title: "Team score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
 ];
 
 const GRID = "grid grid-cols-[20px_minmax(0,1fr)_44px_40px_44px] md:grid-cols-[40px_minmax(0,1fr)_72px_64px_80px_128px] lg:grid-cols-[40px_minmax(0,1fr)_64px_88px_72px_96px_200px] items-center gap-x-2 md:gap-x-3";
@@ -81,14 +83,17 @@ export function Rankings({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             aria-label="Search teams or cities"
-            className="w-full min-w-0 bg-transparent text-[14px] outline-none placeholder:text-ink-3"
+            className="w-full min-w-0 bg-transparent text-[16px] outline-none sm:text-[14px] placeholder:text-ink-3"
           />
         </label>
         <Switch checked={includeInactive} onChange={onIncludeInactive} label="Inactive franchises" />
         {rows.length !== result.teams.length && <span className="num ml-auto text-[12px] text-ink-3 max-sm:hidden">{rows.length} of {result.teams.length} teams</span>}
       </div>
 
-      <div className="mt-4" role="table" aria-label="Team rankings">
+      <p className="mt-4 text-pretty text-[13px] leading-5 text-ink-2">
+        Team score, from 0 for the worst team in these years to 100 for the best{picks.length > 0 && ". Not the % on your card, which is how many fans had it worse"}
+      </p>
+      <div className="mt-2" role="table" aria-label="Team rankings">
         <div role="rowgroup" className="sticky top-14 z-10">
           <div role="row" className={clsx(GRID, "h-10 border-b border-line-2 bg-bg px-2 text-[12px] text-ink-3")}>
             <span role="columnheader" className="text-right">#</span>
@@ -103,7 +108,7 @@ export function Rankings({
                     onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === -1 ? 1 : -1) : -1 })}
                     className={clsx(
                       "flex h-10 w-full items-center justify-end gap-1 whitespace-nowrap transition-colors duration-150 hover:text-ink",
-                      // The luck figure sits left of the row chevron, so its header stops there too.
+                      // The score sits left of the row chevron, so its header stops there too.
                       c.key === "rank" && "md:pr-[22px]",
                       active && "text-ink",
                     )}
@@ -168,11 +173,11 @@ export function Rankings({
                     <div role="cell" aria-colspan={COLS.length + 2}>
                       <Tape league={s.team.league} series={s.series} first={first} last={last} />
                       <p className="num mt-2 text-[12px] leading-4 text-ink-3">
-                        {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · #{s.leagueRank} in the {s.team.league} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
+                        {record(s.w, s.l, s.t)} over {s.seasons} {s.seasons === 1 ? "season" : "seasons"} · {s.elite} great, {s.dud} awful · {s.finalsLost} {s.finalsLost === 1 ? "final" : "finals"} lost
                         {formerNames(s) && <> · includes {formerNames(s)}</>}
                       </p>
                       <p className="num mt-1 text-[12px] leading-4 text-ink-3">
-                        Against its own league: #{standing(result, s, "z")} of {result.teams.length} teams for overall record, #{standing(result, s, "avgZ")} for a typical season
+                        {inLeague(result, s)}
                       </p>
                     </div>
                   </motion.div>

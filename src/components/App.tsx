@@ -7,11 +7,11 @@ import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
-import { bounds, compute, curve, seasonLabel, summarize } from "@/lib/engine";
+import { bounds, compute, curveSteps, seasonLabel, summarize } from "@/lib/engine";
 import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
 import type { Picks, State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
-import type { Dataset, League } from "@/lib/types";
+import type { BirthYear, Dataset, League, Options } from "@/lib/types";
 import { uncounted } from "@/lib/uncounted";
 import { Curve } from "./Curve";
 import { LinkBar } from "./LinkBar";
@@ -119,6 +119,13 @@ export function App() {
     if (finished) { setSetup("line"); window.scrollTo({ top: 0, behavior: "instant" }); }
   };
 
+  // The setup is gone and nothing on the page has the focus: carry on from the headline. Runs after the dialog has closed.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !welcome) document.getElementById("headline")?.focus({ preventScroll: true });
+    wasOpen.current = welcome;
+  }, [welcome]);
+
   // A first team picked on the page leaves everything where it is, so the next one can be picked too.
   const pick = (picks: Picks) => {
     if (view === "full") setSetup("full");
@@ -210,7 +217,7 @@ function Waiting() {
   return (
     <div className="boot-card" aria-hidden>
       <div className="pb-6 pt-6 sm:pt-8">
-        <div className="display text-[24px] leading-7 text-ink">Every season, one scale</div>
+        <div className="display text-[24px] leading-7 text-ink">How lucky a fan you’ve been</div>
         <div className="mt-3 h-5 w-64 max-w-full rounded-[4px] bg-raised" />
       </div>
       <div className="h-[560px] rounded-[16px] border border-line bg-card p-6 md:h-[420px] md:p-8">
@@ -220,6 +227,29 @@ function Waiting() {
       </div>
     </div>
   );
+}
+
+/** Work on the chart stops this often, in ms, so that a slider never waits for it. */
+const SLICE = 10;
+
+/** The birth-year chart, worked out a few years at a time. The last one stays up until the next is whole. */
+function useCurve(key: (Pick<Options, "leagues" | "weights" | "halfLife" | "includeLive" | "excludeInactive"> & { picks: string[] }) | null): BirthYear[] {
+  const [points, setPoints] = useState<BirthYear[]>([]);
+  useEffect(() => {
+    if (!key?.picks.length) return;
+    const { picks, ...scoring } = key;
+    const steps = curveSteps(data, { from: MIN, to: MAX, ...scoring }, picks, MIN, MAX);
+    let timer = setTimeout(function work() {
+      const until = performance.now() + SLICE;
+      while (performance.now() < until) {
+        const { done, value } = steps.next();
+        if (done) return setPoints(value);
+      }
+      timer = setTimeout(work);
+    });
+    return () => clearTimeout(timer);
+  }, [key]);
+  return points;
 }
 
 /** Everything worked out from the years and teams: the result, then the tabs. */
@@ -246,11 +276,7 @@ function Board({ state, set, picks, counted, whole }: {
   // The birth-year curve does not depend on the dial, so dragging the dial never recomputes it.
   const charted = state.mode === "birth";
   const curveKey = useDeferredValue(useMemo(() => ({ picks: charted ? picks : [], leagues: counted, weights: state.weights, halfLife: state.halfLife, includeLive: state.includeLive, excludeInactive: !state.includeInactive }), [charted, picks, counted, state.weights, state.halfLife, state.includeLive, state.includeInactive]));
-  const points = useMemo(() => {
-    if (!rest || !curveKey.picks.length) return [];
-    const { picks, ...scoring } = curveKey;
-    return curve(data, { from: MIN, to: MAX, ...scoring }, picks, MIN, MAX);
-  }, [curveKey, rest]);
+  const points = useCurve(rest ? curveKey : null);
 
   // Every title your teams have won, so the birth-year chart can count the ones another birthday would have seen.
   const titleYears = useMemo(() => picks.flatMap((key) => {
@@ -288,7 +314,7 @@ function Board({ state, set, picks, counted, whole }: {
             </div>
             {top && bottom && (
               <div className="flex flex-wrap gap-x-10 gap-y-4">
-                {[{ s: top, label: `Luckiest fans ${eraLabel}` }, { s: bottom, label: "Unluckiest" }].map(({ s, label }) => (
+                {[{ s: top, label: `Best team to follow ${eraLabel}` }, { s: bottom, label: "Worst" }].map(({ s, label }) => (
                   <div key={label} className="flex items-center gap-3">
                     <Logo team={s.team} size={40} />
                     <div>

@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Fandex: every season, every team, one scale";
+export const alt = "Fandex: how lucky a sports fan are you?";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -21,8 +21,8 @@ export default function Image() {
           Fandex
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 104, lineHeight: 1, letterSpacing: -2 }}>Every season, one scale</div>
-          <div style={{ fontSize: 34, color: "#aaa69d", marginTop: 24 }}>Nine pro leagues since 1903. Pick your teams and your years</div>
+          <div style={{ fontSize: 92, lineHeight: 1, letterSpacing: -2 }}>How lucky a fan are you?</div>
+          <div style={{ fontSize: 34, color: "#aaa69d", marginTop: 24 }}>Pick your teams and see how many fans had it worse</div>
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           {TAPE.map((z, i) => (

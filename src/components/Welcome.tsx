@@ -99,12 +99,12 @@ export function Welcome({
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
         {step === 1 ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center]">
-            <h2 className="display text-[34px] leading-[1.05] text-ink sm:text-[44px]">What year were you born</h2>
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3">
+            <h2 className="display text-[34px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]">What year were you born</h2>
             <p className="mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden">
               Fandex adds up every season your teams have played since. You can switch to all time or any span of years afterwards
             </p>
-            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none">
+            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none [@media(max-height:520px)]:mt-2">
               <YearEntry text={typed} onText={setTyped} onEnter={next} min={min} max={max} label="Birth year" />
             </div>
           </div>

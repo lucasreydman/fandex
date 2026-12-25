@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import sheet from "./__fixtures__/sheet-2005.json";
-import { compute, curve, DEFAULT_WEIGHTS, summarize, titlesDecided } from "./engine";
+import { cityLuck, compute, curve, DEFAULT_WEIGHTS, rivals, summarize, titlesDecided, verdict } from "./engine";
 import { CORE, LEAGUES } from "./types";
 import type { Dataset, Options } from "./types";
 
@@ -65,13 +65,6 @@ describe("engine against the original spreadsheet", () => {
       if (!loose(r.league) || skip(name)) continue;
       expect(Math.abs(byName.get(name)!.pct - r.pct), name).toBeLessThan(0.012);
     }
-  });
-
-  it("puts a fan on the same 0 to 100 scale as the teams", () => {
-    const fan = summarize(result, ["nba-phx"])!;
-    expect(fan.index).toBeGreaterThan(30);
-    expect(fan.index).toBeLessThan(60);
-    expect(fan.happier + fan.sadder).toBeLessThanOrEqual(result.metros.length);
   });
 });
 
@@ -203,5 +196,81 @@ describe("the fan's totals", () => {
     expect(after.bestYear!.y).toBe(before.bestYear!.y);
     expect(after.worstYear!.y).toBe(before.worstYear!.y);
     expect(before.bestYear!.y).toBeLessThan(2024);
+  });
+});
+
+describe("the fan's number", () => {
+  const card = (from: number, picks: string[], o: Partial<Options> = {}) => summarize(compute(past, { ...base, from, ...o }), picks)!;
+
+  it("puts the average fan in the middle, for any years and any number of teams", () => {
+    const rnd = seeded(3);
+    const off: string[] = [];
+    for (const from of [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2015]) {
+      const result = compute(past, { ...base, from });
+      const pools = LEAGUES.map((l) => rivals(result, l));
+      for (const n of [1, 2, 4, 9]) {
+        const scores = Array.from({ length: 500 }, () => {
+          const leagues = pools.map((p) => ({ p, at: rnd() })).sort((a, b) => a.at - b.at).slice(0, n);
+          return summarize(result, leagues.map(({ p }) => p[Math.floor(rnd() * p.length)].team.key))!.index;
+        }).sort((a, b) => a - b);
+        const [low, mid, high] = [0.1, 0.5, 0.9].map((q) => scores[q * 500]);
+        if (mid < 45 || mid > 55 || Math.abs(low - 10) > 5 || Math.abs(high - 90) > 5) off.push(`${from}, ${n} teams: ${low} ${mid} ${high}`);
+      }
+    }
+    expect(off).toEqual([]);
+  }, 60_000);
+
+  it("matches a plain count of every possible fan", () => {
+    const rnd = seeded(5);
+    for (const o of [{}, { halfLife: 6 }, { includeLive: true, weights: { record: 0, consistency: 0, titles: 100 } }, { excludeInactive: true }]) {
+      const result = compute(past, { ...base, from: 1985, ...o });
+      for (const leagues of [["NFL"], ["NBA", "NHL"], ["NFL", "MLB", "CFL"], ["NFL", "NBA", "MLB", "NHL"]] as const) {
+        const pools = leagues.map((l) => rivals(result, l).map((s) => s.composite));
+        const picks = leagues.map((l) => rivals(result, l)[Math.floor(rnd() * pools[leagues.indexOf(l as never)].length)]);
+        const mine = picks.reduce((a, s) => a + s.composite, 0);
+        let worse = 0, all = 0;
+        const walk = (i: number, sum: number) => {
+          if (i < pools.length) { for (const c of pools[i]) walk(i + 1, sum + c); return; }
+          all++;
+          worse += Math.abs(sum - mine) < 1e-9 ? 0.5 : sum < mine ? 1 : 0;
+        };
+        walk(0, 0);
+        const want = Math.max(1, Math.min(99, (worse / all) * 100));
+        expect(Math.abs(summarize(result, picks.map((s) => s.team.key))!.index - want), leagues.join()).toBeLessThan(0.25);
+      }
+    }
+  }, 60_000);
+
+  it("compares a folded club with the ones playing today", () => {
+    const result = compute(past, { ...base, from: 1980 });
+    expect(rivals(result, "NHL").some((s) => s.team.inactive)).toBe(false);
+    const coyotes = result.byKey.get("nhl-ari")!;
+    const worse = rivals(result, "NHL").filter((s) => s.composite < coyotes.composite).length;
+    expect(card(1980, ["nhl-ari"]).index).toBeCloseTo(Math.max(1, (worse / rivals(result, "NHL").length) * 100), 6);
+  });
+
+  it("stays between 1 and 99, and in the middle when nothing tells teams apart", () => {
+    expect(card(1990, ["nfl-ne", "nba-sa", "mlb-nyy", "nhl-det"]).index).toBe(99);
+    expect(card(1990, ["nfl-cle", "nba-min", "mlb-col", "nhl-cbj"]).index).toBeLessThan(5);
+    expect(card(1990, ["nfl-ne", "nba-sa"], { weights: { record: 0, consistency: 0, titles: 0 } }).index).toBe(50);
+  });
+
+  it("puts a city exactly where a fan of its teams lands", () => {
+    const result = compute(past, { ...base, from: 1990 });
+    const cities = cityLuck(result, [...CORE]);
+    const denver = cities.find((c) => c.name === "Denver")!;
+    expect(denver.teams).toHaveLength(4);
+    expect(denver.index).toBe(summarize(result, denver.teams.map((s) => s.team.key))!.index);
+    const buffalo = cityLuck(result, ["NFL"]).find((c) => c.name === "Buffalo")!;
+    expect(buffalo.index).toBe(card(1990, ["nfl-buf"]).index);
+    // Hartford has no team today, so nobody follows one there.
+    expect(cities.some((c) => c.name === "Hartford")).toBe(false);
+  });
+
+  it("gives verdicts to fixed shares of fans, the same on both sides of the middle", () => {
+    const count = new Map<string, number>();
+    for (let i = 1; i <= 99; i++) count.set(verdict(i).title, (count.get(verdict(i).title) ?? 0) + 1);
+    expect([...count.values()]).toEqual([5, 15, 19, 21, 19, 15, 5]);
+    expect(verdict(50).title).toBe("Perfectly average");
   });
 });
