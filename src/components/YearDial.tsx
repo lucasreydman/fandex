@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Delete, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Mode, State } from "@/lib/state";
@@ -154,7 +155,8 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
           // The solid underline marks the focus.
           style={{ lineHeight: 1.05, outline: "none" }}
         />
-        <div className="flex gap-2">
+        {/* Only once there is a year to move. Their room is kept, so nothing shifts. */}
+        <div className={clsx("flex gap-2", year === null && "invisible")}>
           <button type="button" aria-label={`${label}: one year earlier`} className={step} disabled={year === min} onClick={() => nudge(-1)}>
             <Minus size={16} strokeWidth={1.5} />
           </button>

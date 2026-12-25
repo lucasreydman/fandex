@@ -11,9 +11,18 @@ function boot(search: string, stored: string | null | Error): string | undefined
 const saved = (q: string) => JSON.stringify({ q, teamColors: true });
 
 describe("the first paint", () => {
-  it("shows the page as sent to someone new, with or without a tracker in the address", () => {
-    expect(boot("", null)).toBeUndefined();
-    expect(boot("?fbclid=1", null)).toBeUndefined();
+  it("asks someone new the first question at once, with or without a tracker in the address", () => {
+    expect(boot("", null)).toBe("setup");
+    expect(boot("?fbclid=1", null)).toBe("setup");
+    expect(boot("?vs=1990/nfl-nyj", null)).toBe("friend");
+    expect(boot("?vs=1990/nfl-nyj", new Error("blocked"))).toBe("friend");
+    expect(boot("?vs=1990/nfl-nyj", saved("?y=1985"))).toBe("friend");
+    expect(boot("?vs=1990/nfl-nyj", saved("?y=1985&t=nfl-chi"))).toBe("card");
+  });
+
+  it("shows the page as sent when there is no setup and nothing saved", () => {
+    expect(boot("", new Error("blocked"))).toBeUndefined();
+    expect(boot("?tab=cities", null)).toBe("years");
     expect(boot("", "{}")).toBeUndefined();
     expect(boot("", "not json")).toBeUndefined();
   });

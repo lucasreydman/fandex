@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Dices } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { randomPicks } from "@/lib/fan";
 import type { Picks, State } from "@/lib/state";
 import { MORE } from "@/lib/types";
@@ -12,13 +12,42 @@ import type { PickerView } from "./TeamPicker";
 import { EASE, Logo, Wordmark } from "./ui";
 import { typedYear, YearEntry } from "./YearDial";
 
+const SHEET = "w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]";
+const HEIGHT = "flex h-[min(700px,calc(100dvh-32px))] flex-col";
+const BAR = "flex h-14 shrink-0 items-center justify-between border-b border-line px-6 max-sm:px-4 [@media(max-height:520px)]:h-11";
+const STEP1 = "flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3";
+const ASK = "display text-[34px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]";
+const WHY = "mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden";
+const ADDS = "Fandex adds up every season your teams have played since. ";
+const LATER = "You can switch to all time or any span of years afterwards";
+const beside = (friends: string) => `Then you’ll see your result side by side with your ${friends}`;
+
+/** The first question's sheet, still blank, for as long as the page is loading. lib/boot.ts decides whether it shows. */
+export function SetupWait() {
+  return (
+    <div className="boot-setup fixed inset-0 z-50 place-items-center bg-black/35">
+      {/* As wide and tall as a browser lets a dialog be, so that the real one lands exactly on it. */}
+      <div className={`${SHEET} max-h-[calc(100%-6px-2em)] max-w-[calc(100%-6px-2em)] overflow-hidden`}>
+        <div className={HEIGHT}>
+        <div className={BAR}><Wordmark /></div>
+        <div className={STEP1}>
+          <p className={ASK}>What year were you born</p>
+          <p className={WHY}>{ADDS}<span className="boot-new">{LATER}</span><span className="boot-friend">{beside("friend’s")}</span></p>
+          <div className="mt-6 h-[76px] w-40 rounded-[8px] bg-raised" />
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * First-visit setup: a birth year, which starts empty, then teams league by league, then straight to
  * the scorecard. Any league can be skipped, and picking a city fills them all.
  * The sheet keeps one size throughout, so moving between steps never makes it jump.
  */
 export function Welcome({
-  open, teams, leagues, state, set, min, max, onDone,
+  open, teams, leagues, state, set, min, max, friends, onDone,
 }: {
   open: boolean;
   teams: Team[];
@@ -27,6 +56,8 @@ export function Welcome({
   set: (patch: Partial<State>) => void;
   min: number;
   max: number;
+  /** "friend’s", when the setup leads back to a friend's result. */
+  friends: string | null;
   /** finished is true when the visitor picked something, false when they chose to browse. */
   onDone: (finished: boolean) => void;
 }) {
@@ -40,7 +71,8 @@ export function Welcome({
   const byKey = useMemo(() => new Map(teams.map((t) => [t.key, t])), [teams]);
   const chosen = leagues.map((l) => state.picks[l]).filter(Boolean) as string[];
 
-  useEffect(() => {
+  // Before the browser paints, so there is no gap after the stand-in.
+  useLayoutEffect(() => {
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) { d.showModal(); d.querySelector("input")?.focus({ preventScroll: true }); }
@@ -82,10 +114,10 @@ export function Welcome({
     <dialog
       ref={ref}
       aria-label="Set up Fandex"
-      className="m-auto w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]"
+      className={`at-once m-auto ${SHEET}`}
     >
-      <div className="flex h-[min(700px,calc(100dvh-32px))] flex-col">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-6 max-sm:px-4 [@media(max-height:520px)]:h-11">
+      <div className={HEIGHT}>
+        <div className={BAR}>
           <Wordmark />
           <span className="num text-[12px] text-ink-3">Step {step} of 2</span>
         </div>
@@ -99,11 +131,9 @@ export function Welcome({
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
         {step === 1 ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3">
-            <h2 className="display text-[34px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]">What year were you born</h2>
-            <p className="mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden">
-              Fandex adds up every season your teams have played since. You can switch to all time or any span of years afterwards
-            </p>
+          <div className={STEP1}>
+            <h2 className={ASK}>What year were you born</h2>
+            <p className={WHY}>{ADDS}{friends ? beside(friends) : LATER}</p>
             <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none [@media(max-height:520px)]:mt-2">
               <YearEntry text={typed} onText={setTyped} onEnter={next} min={min} max={max} label="Birth year" />
             </div>
@@ -170,7 +200,7 @@ export function Welcome({
                 </button>
               </div>
               <button type="button" className={primary} disabled={!chosen.length} onClick={() => onDone(true)}>
-                {chosen.length ? "Show my Fandex" : "Pick a team"} {chosen.length > 0 && <ArrowRight size={16} strokeWidth={1.5} className="max-[374px]:hidden" />}
+                {!chosen.length ? "Pick a team" : friends ? "Compare us" : "Show my Fandex"} {chosen.length > 0 && <ArrowRight size={16} strokeWidth={1.5} className="max-[374px]:hidden" />}
               </button>
             </>
           )}
