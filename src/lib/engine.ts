@@ -67,14 +67,20 @@ export function titlesDecided(league: League, s: Season): number {
 interface Line { w: number; l: number; t: number; pct: number; z: number; k: number; surplus: number; due: number; champ: boolean; runnerUp: boolean }
 type Scored = SeasonPoint & Line;
 
+/** The games of a season that count, and its win rate. Soccer draws count as half a win; the rare tie elsewhere is left out. */
+export function winPct(row: Season["rows"][string], draws: boolean): { games: number; pct: number } {
+  const t = draws ? row[2] ?? 0 : 0;
+  const games = row[0] + row[1] + t;
+  return { games, pct: (row[0] + t / 2) / games };
+}
+
 /** A franchise's season as the scoring sees it, or null when it did not play. */
 function line(league: League, s: Season, key: string, draws: boolean, k: number): Line | null {
   const row = s.rows[key];
   if (!row) return null;
   const t = row[2] ?? 0;
-  const games = row[0] + row[1] + (draws ? t : 0);
+  const { games, pct } = winPct(row, draws);
   if (!games) return null;
-  const pct = (row[0] + (draws ? t / 2 : 0)) / games;
   const champ = s.champ === key || !!s.also?.some((a) => a.champ === key);
   const runnerUp = s.runnerUp === key || !!s.also?.some((a) => a.runnerUp === key);
   // Titles against what an average club would expect that year. The AFL years
@@ -413,6 +419,21 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
     pct: winRate(chosen),
     bestYear, worstYear,
   };
+}
+
+/**
+ * The fan's number if the season being played ended as it stands, with this team the champion.
+ * It goes through the same scoring as the real thing, for the one league that would change.
+ */
+export function ifChampion(data: Dataset, opts: Options, result: Result, picks: string[], team: Team): number | null {
+  const { league, key } = team;
+  const source = data.leagues[league];
+  const last = source?.seasons.at(-1);
+  if (!source || !last?.live) return null;
+  const won: Season = { ...last, live: false, decided: true, champ: key };
+  const after = compute({ ...data, leagues: { [league]: { ...source, seasons: [...source.seasons.slice(0, -1), won] } } }, opts);
+  const teams = [...result.teams.filter((s) => s.team.league !== league), ...after.teams];
+  return summarize({ ...result, teams, byKey: new Map(teams.map((s) => [s.team.key, s])) }, picks)?.index ?? null;
 }
 
 /**

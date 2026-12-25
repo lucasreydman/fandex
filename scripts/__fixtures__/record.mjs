@@ -11,8 +11,8 @@ import { getJson } from "../get-json.mjs";
 import { extraUrls, stripped } from "./replay.mjs";
 
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
-const STATS = ["wins", "losses", "ties"];
-const entry = (e) => ({ team: pick(e.team, ["id", "displayName", "location", "abbreviation"]), stats: e.stats.filter((s) => STATS.includes(s.name)).map((s) => pick(s, ["name", "value"])) });
+const STATS = ["wins", "losses", "ties", "clincher"];
+const entry = (e) => ({ team: pick(e.team, ["id", "displayName", "location", "abbreviation"]), stats: e.stats.filter((s) => STATS.includes(s.name)).map((s) => pick(s, s.name === "clincher" ? ["name", "displayValue"] : ["name", "value"])) });
 const table = (n) => ({
   ...(n.standings ? { standings: { season: n.standings.season, entries: n.standings.entries?.map(entry) } } : {}),
   ...(n.children ? { children: n.children.map(table) } : {}),
@@ -46,7 +46,7 @@ function trim(url, d) {
     };
   }
   if (/standings-season/.test(url)) return { seasons: d.seasons.slice(-4).map((s) => pick(s, ["id", "standingsStart", "standingsEnd"])) };
-  if (/api-web/.test(url)) return { standings: d.standings.map((r) => pick(r, ["teamName", "wins", "losses", "otLosses", "ties"])) };
+  if (/api-web/.test(url)) return { standings: d.standings.map((r) => pick(r, ["teamName", "wins", "losses", "otLosses", "ties", "clinchIndicator"])) };
   if (/view=statviewtype/.test(url)) return { SiteKit: { Statviewtype: d.SiteKit.Statviewtype.map((r) => pick(r, ["name", "team_id", "wins", "losses", "ot_losses", "shootout_losses"])) } };
   if (/view=teamsbyseason/.test(url)) return { SiteKit: { Teamsbyseason: d.SiteKit.Teamsbyseason.map((t) => pick(t, ["id", "name", "city", "code", "nickname", "team_logo_url"])) } };
   if (/view=brackets/.test(url)) {

@@ -28,6 +28,25 @@ describe("each league stands alone", () => {
     expect(season(today, "NFL", 2025).champ).toBe("nfl-sea");
   });
 
+  it("says which hockey losses came in overtime, in the season being played", () => {
+    expect(season(today, "NHL", 2026)).toMatchObject({ rows: { "nhl-nyr": [19, 19] }, ot: { "nhl-nyr": 3 } });
+    expect(season(today, "PWHL", 2026)).toMatchObject({ rows: { "pwhl-ott": [3, 3] }, ot: { "pwhl-ott": 1, "pwhl-bos": 0 } });
+    for (const [l, y] of [["NHL", 2025], ["PWHL", 2025], ["NFL", 2026]]) expect(season(today, l, y).ot, l).toBeUndefined();
+  });
+
+  it("keeps which clubs the leagues have ruled out, only while the season is played", async () => {
+    const mark = (e) => e.stats.push({ name: "clincher", displayValue: /Jets|Bills/.test(e.team.displayName) ? (/Jets/.test(e.team.displayName) ? "e" : "z") : undefined });
+    const { data, held } = await run(today, { stage: (url, d) => {
+      if (/nfl\/standings\?season=202[56]/.test(url)) d.standings.entries.forEach(mark);
+      if (/nhle\.com\/v1\/standings\//.test(url)) for (const r of d.standings) if (/Rangers/.test(r.teamName.default)) r.clinchIndicator = "e";
+      return d;
+    } });
+    expect(held).toEqual([]);
+    expect(season(data, "NFL", 2026).out).toEqual(["nfl-nyj"]);
+    expect(season(data, "NHL", 2026).out).toEqual(["nhl-nyr"]);
+    for (const [l, y] of [["NFL", 2025], ["NHL", 2025], ["NBA", 2026]]) expect(season(data, l, y).out, l).toBeUndefined();
+  });
+
   it("changes nothing when the feeds have nothing new", async () => {
     const r = await run(today);
     expect(r.held).toEqual([]);

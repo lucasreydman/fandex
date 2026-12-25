@@ -173,7 +173,7 @@ function Stat({ label, value, lead, note, children }: { label: string; value?: n
 
 const ACTION = "flex h-9 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[14px] font-medium transition-[background-color,transform,opacity] duration-150 active:scale-[0.98]";
 
-export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
+export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
   result: Result;
   fan: FanSummary;
   eraLabel: string;
@@ -182,6 +182,8 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
   /** The teams came from someone's link, so the words are about them. */
   theirs: boolean;
   links: { page: string; picture: string };
+  /** A line about the season being played, under the verdict. */
+  now?: React.ReactNode;
 }) {
   const say = theirs ? aboutThem : asIs;
   const [explained, setExplained] = useState(false);
@@ -232,6 +234,7 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
             <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
             <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
             <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{say(early ?? v.line)}</p>
+            {now}
           </div>
           <CityScale result={result} fan={fan} theirs={theirs} />
         </div>
