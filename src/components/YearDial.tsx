@@ -149,7 +149,7 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
   const key = "num grid min-h-11 place-items-center rounded-[10px] bg-raised text-[22px] text-ink transition-transform duration-100 active:scale-[0.97]";
   return (
     <div className="flex min-h-0 flex-1 flex-col sm:flex-none">
-      <div className="relative mx-auto min-h-[150px] w-full max-w-[420px] flex-1 [container-type:size] sm:h-[300px] sm:flex-none">
+      <div className="relative mx-auto min-h-[108px] w-full max-w-[420px] flex-1 [container-type:size] sm:h-[300px] sm:flex-none sm:[@media(max-height:520px)]:h-[130px]">
         <YearShoe year={year} max={max} />
         <input
           ref={input}

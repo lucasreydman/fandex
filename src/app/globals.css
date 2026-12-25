@@ -99,7 +99,7 @@ body {
   border-radius: 4px;
 }
 /* A headline that is given the focus is not a control, and a tapped drawing already shows what was tapped. */
-:is(h1, h2, [data-pointer]):focus-visible {
+:is(h1, h2, [data-pointer]):focus {
   outline: none;
 }
 

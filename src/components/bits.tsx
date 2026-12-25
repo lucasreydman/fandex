@@ -20,7 +20,7 @@ export function Luck({ n, of }: { n: ReactNode; of: ReactNode }) {
   return (
     <div className="flex flex-col items-center font-medium text-ink" style={{ fontSize: "var(--words)", lineHeight: 1.2 }}>
       <span>Luckier than</span>
-      <span className="mt-[0.06em] flex items-baseline font-black tracking-[-0.04em]" style={{ fontSize: "var(--figure)", lineHeight: 0.92 }}>
+      <span className="mt-[0.06em] flex items-baseline font-black tracking-[0.005em]" style={{ fontSize: "var(--figure)", lineHeight: 0.92 }}>
         {n}<span className="ml-[0.06em] text-[0.42em] tracking-normal">%</span>
       </span>
       {of}
@@ -29,5 +29,5 @@ export function Luck({ n, of }: { n: ReactNode; of: ReactNode }) {
 }
 
 export function Percent({ n, className, sign }: { n: number; className: string; sign: string }) {
-  return <span className={clsx("display text-ink", className)} style={{ lineHeight: 0.86 }}>{n}<span className={clsx("text-ink-3", sign)}>%</span></span>;
+  return <span className={clsx("display text-ink", className)} style={{ lineHeight: 0.86, letterSpacing: "0.01em" }}>{n}<span className={clsx("text-ink-3", sign)}>%</span></span>;
 }

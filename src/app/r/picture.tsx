@@ -82,7 +82,7 @@ function Result({ side, width }: { side: Side; width: number }) {
   return (
     <Shoe side={side} width={width}>
       <div style={{ fontSize: text, lineHeight: 1.2, fontWeight: 600 }}>Luckier than</div>
-      <div style={{ ...display, display: "flex", alignItems: "flex-end", fontSize: size, lineHeight: 0.92, letterSpacing: "-0.04em" }}>
+      <div style={{ ...display, display: "flex", alignItems: "flex-end", fontSize: size, lineHeight: 0.92, letterSpacing: "0.005em" }}>
         {side.n}
         <div style={{ fontSize: size * 0.42, marginLeft: size * 0.04, marginBottom: size * 0.07 }}>%</div>
       </div>
@@ -132,7 +132,7 @@ function Luck({ n, size, text }: { n: number; size: number; text: number }) {
   return (
     <div style={col}>
       <div style={{ fontSize: text }}>Luckier than</div>
-      <div style={{ ...display, display: "flex", alignItems: "flex-end", fontSize: size, lineHeight: 0.86, marginTop: text * 0.5 }}>
+      <div style={{ ...display, display: "flex", alignItems: "flex-end", fontSize: size, lineHeight: 0.86, letterSpacing: "0.01em", marginTop: text * 0.5 }}>
         {n}
         <div style={{ fontSize: size * 0.4, marginLeft: size * 0.02, marginBottom: size * 0.03 }}>%</div>
       </div>

@@ -88,7 +88,9 @@ export function Horseshoe({ tiers, first, last, n, children, className }: {
     onPick: (e, slide, touch) => {
       const spot = spotAt(e, touch ? TOUCH_REACH : 0);
       if (!spot) return slide ? undefined : setPinned(null);
-      setPinned(!slide && spot.tier === pinned?.tier && spot.y === pinned.y ? null : spot);
+      // The same seat again puts it away, but only when it was hit, not when it was merely the nearest.
+      const hit = spotAt(e, 0);
+      setPinned(!slide && hit && hit.tier === pinned?.tier && hit.y === pinned.y ? null : spot);
     },
   });
   const onKeyDown = (e: KeyboardEvent) => {
@@ -119,12 +121,12 @@ export function Horseshoe({ tiers, first, last, n, children, className }: {
     <div className={className}>
       <div
         className="relative [container-type:inline-size]"
-        style={{ "--figure": u(figure(s, n)), "--words": `max(13px, ${u(Math.min(21, s.inner * 0.195))})` } as React.CSSProperties}
+        style={{ "--figure": u(figure(s, n)), "--words": `max(11px, ${u(Math.min(21, s.inner * 0.195))})` } as React.CSSProperties}
       >
         <svg
           ref={svg}
           viewBox={`0 0 ${BOX.w} ${BOX.h}`}
-          className="block h-auto w-full touch-pan-y select-none rounded-[8px]"
+          className="block h-auto w-full touch-pan-y select-none rounded-[8px] [-webkit-tap-highlight-color:transparent]"
           {...scrub}
           // The seat that was tapped shows where you are; only the keyboard needs the whole drawing outlined.
           onPointerDown={(e) => { e.currentTarget.dataset.pointer = ""; scrub.onPointerDown(e); }}
