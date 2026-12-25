@@ -72,6 +72,8 @@ export function Welcome({
     : view !== "city" && MORE.includes(view)
       ? "The rest are optional. Add any you follow"
       : "One per league. Skip any you don’t follow, or pick your city to take them all";
+  // On a phone the teams picked take the hint's second line, so it says the same in one.
+  const shortHint = !chosen.length ? hint : view !== "city" && MORE.includes(view) ? "The rest are optional" : "Skip any you don’t follow";
 
   const primary = "flex h-11 items-center gap-2 whitespace-nowrap rounded-[10px] bg-ink px-5 max-sm:px-4 text-[15px] font-medium text-bg transition-[transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-40";
   const quiet = "flex h-11 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[14px] max-sm:px-2 text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink";
@@ -108,13 +110,20 @@ export function Welcome({
           </div>
         ) : (
           <>
-            <div ref={arrive} className="[@media(max-height:520px)]:sr-only px-4 pb-3 pt-5 sm:px-10 sm:pb-4 sm:pt-6">
+            <div ref={arrive} className="[@media(max-height:520px)]:sr-only px-4 pb-2 pt-4 sm:px-10 sm:pb-4 sm:pt-6">
               <h2 tabIndex={-1} className="display text-[34px] leading-[1.05] text-ink outline-none sm:text-[44px]">Who do you root for</h2>
-              <div className="mt-2 flex min-h-11 items-start gap-x-4 sm:mt-3 sm:items-center sm:min-h-16 sm:flex-wrap sm:content-start sm:gap-y-2 lg:min-h-8">
-                <p role="status" className="text-[15px] leading-[22px] text-ink-2">{hint}</p>
+              {/* As tall as it gets from the start, so a first pick never moves the leagues below. */}
+              <div className="mt-2 flex min-h-[54px] flex-col gap-x-4 gap-y-1 sm:mt-3 sm:min-h-16 sm:flex-row sm:items-center sm:flex-wrap sm:content-start sm:gap-y-2 lg:min-h-8">
+                <p role="status" className="text-[15px] leading-[22px] text-ink-2">
+                  <span className="sm:hidden">{shortHint}</span><span className="max-sm:hidden">{hint}</span>
+                </p>
                 {chosen.length > 0 && (
-                  <span className="flex items-center gap-2 max-sm:hidden">
-                    {chosen.map((k) => <Logo key={k} team={byKey.get(k)!} size={28} />)}
+                  <span role="img" aria-label={`Picked: ${chosen.map((k) => byKey.get(k)!.name).join(", ")}`} className="flex items-center gap-1 sm:gap-2">
+                    {chosen.map((k) => (
+                      <motion.span key={k} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>
+                        <Logo team={byKey.get(k)!} size={28} />
+                      </motion.span>
+                    ))}
                   </span>
                 )}
               </div>
