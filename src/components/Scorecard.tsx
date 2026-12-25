@@ -35,9 +35,12 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
     const n = Math.round(fan.index);
     const worse = others.filter((c) => Math.round(c.index) < n).length;
     const better = others.filter((c) => Math.round(c.index) > n).length;
+    // Mixed cities can lean the other way from single fans near the middle: then the counts would only argue with the number.
+    const agrees = n >= 50 ? worse >= better : better >= worse;
     return {
-      twin: near.length ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null,
-      tally: !others.length ? null : `${worse || "No"} other ${single ? (worse === 1 ? "team" : "teams") : worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
+      // Nobody at either end has lived like anyone else.
+      twin: near.length && worse && better ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null,
+      tally: !others.length || !agrees ? null : `${worse || "No"} other ${single ? (worse === 1 ? "team" : "teams") : worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
     };
   }, [cities, fan]);
   const ref = useRef<HTMLDivElement>(null);

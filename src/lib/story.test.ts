@@ -271,8 +271,7 @@ describe("the sentences on the card", () => {
       if (pull && (Math.max(...own) < 0.5 || Math.min(...own) >= 0.5)) bad("helped or hurt");
       if (pull) {
         const [top, bottom] = [byName(pull[1]), byName(pull[2])];
-        const scores = fan.picks.map((s) => s.composite);
-        if (result.byKey.get(top.key)!.composite !== Math.max(...scores) || result.byKey.get(bottom.key)!.composite !== Math.min(...scores)) bad("wrong team");
+        if (own[teams.indexOf(top)] !== Math.max(...own) || own[teams.indexOf(bottom)] !== Math.min(...own)) bad("wrong team");
         const rest = summarize(result, teams.filter((t) => t !== bottom).map((t) => t.key))!;
         if (pull[3] && Number(pull[3]) !== Math.round(rest.index)) bad("without");
       }

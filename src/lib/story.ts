@@ -168,11 +168,12 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
     return `${sentence(name(only))} had the ${place} luck of ${of} ${only.team.league} teams`;
   }
   const same = "Your teams have all had about the same luck";
-  const order = [...fan.picks].sort((a, b) => b.composite - a.composite);
+  // Each team against its own league, as its row says: past the middle it helped, short of it it hurt.
+  const place = new Map(fan.picks.map((s) => [s, fanLuck(result, [s])]));
+  const order = [...fan.picks].sort((a, b) => place.get(b)! - place.get(a)! || b.composite - a.composite);
   const top = order[0], bottom = order[order.length - 1];
-  if (Math.round(top.index) - Math.round(bottom.index) < CLOSE) return same;
-  // Each team against its own league: past the middle it helped, short of it it hurt.
-  const own = order.map((s) => fanLuck(result, [s]));
+  if (Math.abs(Math.round(top.index) - Math.round(bottom.index)) < CLOSE) return same;
+  const own = order.map((s) => place.get(s)!);
   const without = Math.round(fanLuck(result, order.slice(0, -1)));
   // Not worth saying when it moves the number by a point.
   const but = without - Math.round(fan.index) < 2 ? "" : `. Without ${name(bottom)} you would be at ${without}%`;
