@@ -53,14 +53,15 @@ export function ThisSeasonLine({ rows, fan, born }: { rows: SeasonRow[]; fan: Fa
 export function ThisSeason({ data, live, fan, rows, born }: { data: Dataset; /** Unfinished seasons count already. */ live: boolean; fan: FanSummary; rows: SeasonRow[]; born: boolean }) {
   if (!rows.length) return null;
   const from = Math.round(fan.index);
+  // When no title would move the number, every row would say the same.
+  const once = rows.length > 1 && !rows.some((r) => lifts(r, fan)) && rows.some((r) => !r.out);
 
   return (
     <section aria-labelledby="this-season" className="rounded-[16px] border border-line bg-card px-6 py-5 md:px-8 md:py-6">
       <div>
-        <div>
-          <h3 id="this-season" className="scroll-mt-24 text-[15px] font-medium leading-5 text-ink">This season so far</h3>
-          <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{through(data)}{!live && <>. <span className="md:whitespace-nowrap">Not in your number until it ends</span></>}</p>
-        </div>
+        <h3 id="this-season" className="scroll-mt-24 text-[15px] font-medium leading-5 text-ink">This season so far</h3>
+        <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{through(data)}{!live && <>. <span className="md:whitespace-nowrap">Not in your number until it ends</span></>}</p>
+        {once && <p className="mt-2 text-[15px] leading-5 text-ink">{another(fan, born)}</p>}
       </div>
       <ul className="mt-3 grid gap-3">
         {rows.map((r) => (
@@ -76,7 +77,7 @@ export function ThisSeason({ data, live, fan, rows, born }: { data: Dataset; /**
                 <span className="display text-[28px] text-ink">{Math.round(r.title!)}<span className="text-[18px] text-ink-3">%</span></span>
               </p>
             ) : (
-              <p className="shrink-0 text-ink-2 max-md:w-[92px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{r.out ?? another(fan, born)}</p>
+              <p className="shrink-0 text-ink-2 max-md:w-[92px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{r.out ?? (once ? null : another(fan, born))}</p>
             )}
           </li>
         ))}

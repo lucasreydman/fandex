@@ -90,7 +90,8 @@ export function fanVerdict(fan: FanSummary): { title: string; line: string } {
     const why = () => {
       if (min >= 95 && titles && !fan.dud) return line;
       if (min >= 80 && titles > 1) {
-        if (between.above > between.below) return verdict(80).line;
+        const lean = fan.picks.some((s) => { const c = count(s.series.filter((p) => !p.champ)); return c.below > c.above; });
+        if (between.above > between.below) return lean ? "Multiple parades, and more good years than bad between them" : verdict(80).line;
         if (between.below) return "Multiple parades, and they made up for the lean years";
       }
       if (!good) return "The good years made up for the bad ones";
@@ -181,7 +182,9 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
   const but = without - Math.round(fan.index) < 2 ? "" : `. Without ${name(bottom)} you would be at ${without}%`;
   if (Math.max(...own) < 50) return `${sentence(name(bottom))} hurt you most, and none of your teams made up for it${but}`;
   const lift = `${sentence(name(top))} ${Math.max(...own) >= 75 ? "carried you" : "helped you most"}`;
-  return Math.min(...own) >= 50 ? `${lift}, and none of your teams let you down` : `${lift} and ${name(bottom)} held you back${but}`;
+  // A team that never won in these years did let its fans down, whatever its record.
+  if (Math.min(...own) >= 50) return `${lift}, and none of your teams ${fan.picks.every((s) => s.titles) ? "let you down" : "was worse than average"}`;
+  return `${lift} and ${name(bottom)} held you back${but}`;
 }
 
 /** The teams whose title is the fan's most recent one. For a chosen span, one won in it comes first. */
@@ -238,6 +241,8 @@ function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => s
       const low = seasons.filter(({ p }) => p.z < 0).sort((a, b) => a.p.z - b.p.z).slice(0, 2);
       return `${born === null ? "The" : "Your"} teams’ worst year together was ${y}, when ${list(low.map(({ s, p }) => `${name(s)} ${went(s, p)}`))}`;
     }
+    const champs = good ? seasons.filter(({ p }) => p.champ) : [];
+    if (champs.length > 1) return `${born === null ? "The" : "Your"} best year was ${y}, when ${list(champs.map(({ s }) => name(s)))} ${champs.length > 2 ? "all" : "both"} won it all`;
     return `${born === null ? "The" : "Your"} ${good ? "best" : "worst"} year was ${y}, when ${name(star.s)} ${went(star.s, star.p)}${star.p.champ ? " and won it all" : ""}`;
   };
   if (best.z > 0 && verdict(fan.index).min >= 61) return tell(best.y, true);

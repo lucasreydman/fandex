@@ -396,19 +396,20 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
 
   // The year your teams were collectively at their best and worst. A team that did not play
   // counts as an average one, so a lone hot team doesn't win and a young club rules nothing out.
-  // A year with a title beats any year without one.
+  // The year with the most titles comes first.
   const byYear = new Map<number, number>();
-  const won = new Set<number>();
+  const won = new Map<number, number>();
   for (const s of chosen) for (const p of s.series) {
     if (p.live) continue;
     const y = endYear(s.team.league, p.y);
-    if (p.champ) won.add(y);
+    if (p.champ) won.set(y, (won.get(y) ?? 0) + 1);
     byYear.set(y, (byYear.get(y) ?? 0) + p.z / chosen.length);
   }
+  const most = Math.max(0, ...won.values());
   let bestYear: FanSummary["bestYear"] = null;
   let worstYear: FanSummary["worstYear"] = null;
   for (const [y, z] of byYear) {
-    if ((!won.size || won.has(y)) && (!bestYear || z > bestYear.z)) bestYear = { y, z };
+    if ((won.get(y) ?? 0) === most && (!bestYear || z > bestYear.z)) bestYear = { y, z };
     if (!worstYear || z < worstYear.z) worstYear = { y, z };
   }
 
@@ -503,7 +504,7 @@ export const VERDICTS: { min: number; title: string; line: string }[] = [
   { min: 95, title: "Spoiled rotten", line: "You have never known real suffering" },
   { min: 80, title: "Charmed life", line: "Multiple parades, and the years between were good too" },
   { min: 61, title: "Pretty good", line: "More good years than bad" },
-  { min: 40, title: "About average", line: "The average fan experience, give or take a wild card exit" },
+  { min: 40, title: "Perfectly average", line: "The average fan experience, give or take a wild card exit" },
   { min: 21, title: "Rough", line: "You know the lottery odds by heart" },
   { min: 6, title: "Suffering", line: "Hope is a renewable resource, apparently" },
   { min: -Infinity, title: "Condolences", line: "Please seek support" },

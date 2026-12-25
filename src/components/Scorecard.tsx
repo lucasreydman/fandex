@@ -113,7 +113,7 @@ function CityScale({ result, fan, theirs }: { result: Result; fan: FanSummary; t
         <motion.span
           className="pointer-events-none absolute bottom-0 top-0 flex flex-col items-center"
           initial={false}
-          animate={{ left: youX, opacity: crowded ? 0.25 : 1 }}
+          animate={{ left: `${fan.index}%`, opacity: crowded ? 0.25 : 1 }}
           transition={{ duration: 0.4, ease: EASE }}
           style={{ x: "-50%" }}
         >

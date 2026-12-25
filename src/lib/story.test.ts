@@ -259,7 +259,7 @@ describe("the sentences on the card", () => {
       if (/undefined|null|NaN|Infinity|\u2014|\.$|\.( \||$)/.test([...lines, ...rows].join(" | "))) bad("broken text");
 
       const pull = lines[0].match(/^(.+) (?:carried you|helped you most) and (.+) held you back(?:\. Without .+ you would be at (\d+)%)?$/);
-      const both = lines[0].match(/^(.+) (?:carried you|helped you most), and none of your teams let you down$/);
+      const both = lines[0].match(/^(.+) (?:carried you|helped you most), and none of your teams (?:let you down|was worse than average)$/);
       const neither = lines[0].match(/^(.+) hurt you most, and none of your teams made up for it(?:\. Without .+ you would be at (\d+)%)?$/);
       if (fan.picks.length > 1 && !pull && !both && !neither && !/^Your teams (have all had|were all close)/.test(lines[0])) bad("first line");
       // Each team's place among its own league's current ones, counted afresh.
@@ -271,6 +271,7 @@ describe("the sentences on the card", () => {
       const plain = own.length > 1 && fan.index < 39.5 && Math.min(...own) >= 0.4 && Math.max(...own) < 0.67;
       if (plain !== lines[0].startsWith("Your teams were all close")) bad("close to average");
       if (both && Math.min(...own) < 0.5) bad("one let you down");
+      if (lines[0].endsWith("let you down") && fan.picks.some((s) => !s.titles)) bad("one never won");
       if (neither && Math.max(...own) >= 0.5) bad("one helped");
       if (pull && (Math.max(...own) < 0.5 || Math.min(...own) >= 0.5)) bad("helped or hurt");
       if (pull) {
@@ -298,7 +299,17 @@ describe("the sentences on the card", () => {
       });
 
       const year = lines[2]?.match(/^Your (?:teams’ )?(best|worst) year (?:together )?was (\d{4}), when (.+?) (?:went ([\d-]+)|won (\d+ of \d+) games)( and won it all)?(?: and (.+) (?:went [\d-]+|won \d+ of \d+ games))?$/);
-      if (lines[2] && !year) bad("third line");
+      // Several champions in one year: exactly the teams that won then.
+      const shared = lines[2]?.match(/^Your best year was (\d{4}), when (.+) (both|all) won it all$/);
+      const champs = (y: number) => teams.filter((t) => standing(t, born, y)?.champ);
+      const most = Math.max(...Array.from({ length: 2025 - born }, (_, k) => champs(born + k).length));
+      if (lines[2] && !year && !shared) bad("third line");
+      if (shared) {
+        const named = shared[2].split(/, | and /).map((n) => byName(n)?.key).sort();
+        const real = champs(Number(shared[1])).map((t) => t.key).sort();
+        if (named.join() !== real.join() || real.length !== most || (real.length === 2) !== (shared[3] === "both")) bad("shared year");
+      }
+      if (year?.[1] === "best" && most > 1) bad("a year with more titles");
       if (year?.[7] && !byName(year[7])) bad("second team");
       if (year) {
         const s = standing(byName(year[3]), born, Number(year[2]));

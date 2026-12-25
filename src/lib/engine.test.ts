@@ -271,6 +271,6 @@ describe("the fan's number", () => {
     const count = new Map<string, number>();
     for (let i = 1; i <= 99; i++) count.set(verdict(i).title, (count.get(verdict(i).title) ?? 0) + 1);
     expect([...count.values()]).toEqual([5, 15, 19, 21, 19, 15, 5]);
-    expect(verdict(50).title).toBe("About average");
+    expect(verdict(50).title).toBe("Perfectly average");
   });
 });

@@ -85,13 +85,13 @@ export function Curve({
   // A birth year with next to no history behind it is never the luckiest or unluckiest.
   const ranked = points.filter((p) => p.settled);
   const until = ranked.at(-1)?.y ?? min;
-  // Of years that read the same the latest is named, and your own before any other.
-  const top = ranked.length ? ranked.reduce((a, p) => (Math.round(p.index) >= Math.round(a.index) ? p : a)) : null;
+  const titles = (y: number) => titleYears.filter((t) => t >= y).length;
+  // Of years that read the same the luckiest is the one with the most titles, then the latest.
+  const top = ranked.length ? ranked.reduce((a, p) => (Math.round(p.index) - Math.round(a.index) || titles(p.y) - titles(a.y)) >= 0 ? p : a) : null;
   const worst = ranked.length ? ranked.reduce((a, p) => (Math.round(p.index) <= Math.round(a.index) ? p : a)) : null;
   const [low, high] = [worst, top].map((p) => Math.round(p?.index ?? 0));
   const flat = high - low <= FLAT;
-  const best = flat ? null : top && you?.settled && Math.round(you.index) === high ? you : top;
-  const titles = (y: number) => titleYears.filter((t) => t >= y).length;
+  const best = flat ? null : top && you?.settled && Math.round(you.index) === high && titles(you.y) === titles(top.y) ? you : top;
 
   // Year labels as close together as they can sit without touching.
   const perYear = (width - PAD.l - PAD.r) / (max - min);
