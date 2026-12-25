@@ -8,7 +8,7 @@
 // champion and the runner-up. The CFL has no feed, so its file is kept by hand.
 
 import { findFinal, pickBracket } from "./finals.mjs";
-import { checkSeason, unusable } from "./rules.mjs";
+import { checkSeason, overtimeLosses, unusable } from "./rules.mjs";
 
 export const EXTRA = {
   MLS: { label: "MLS", espn: "soccer/usa.1", draws: true },
@@ -209,7 +209,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
     if (!hit) return;
     const [champ, runnerUp] = [hit.champ, hit.runnerUp].map((id) => byFeedId.get(id)?.key);
     if (!champ) throw new Error(`the ${s.y} final was won by a club we do not know, number ${hit.champ}`);
-    Object.assign(s, { live: undefined, postEnd: undefined, decided: true, champ, runnerUp });
+    Object.assign(s, { live: undefined, ot: undefined, postEnd: undefined, decided: true, champ, runnerUp });
   };
 
   // Seasons the reference file has but does not say who won, and anything newer than the file.
@@ -220,7 +220,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
   }
   // A newer season that has been settled is finished, so it is not read again.
   const kept = (y) => !full && prevSeasons.get(y)?.decided && seasons.push({ ...prevSeasons.get(y) });
-  // Rows are [feed id, name, wins, losses, draws], for clubs that have played.
+  // Rows are [feed id, name, wins, losses, draws, and in hockey how many of the losses came in overtime], for clubs that have played.
   const add = (y, table) => {
     if (table.length < 2) return;
     const strangers = table.filter((r) => !byFeedId.has(r[0])).length;
@@ -231,7 +231,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
     for (const p of problems) warn(`${league}: accepted although ${p}`);
     // The season still counts a club we cannot place, but nobody can pick it.
     for (const r of rows) if (!r[0]) note(league, `the ${y} table lists ${r[1]}, a club we could not place in a city`);
-    return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true })) - 1];
+    return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true, ot: overtimeLosses(rows) })) - 1];
   };
 
   if (cfg.espn) {
@@ -265,8 +265,8 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
         if (y <= lastRef || new Date(reg.start_date) > now || kept(y)) continue;
         const d = await getJson(`${htBase(cfg)}&view=statviewtype&type=standings&stat=conference&season_id=${reg.season_id}`);
         const rows = d.SiteKit.Statviewtype.filter((r) => r.team_id).map((r) => {
-          const w = Number(r.wins), l = Number(r.losses) + Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
-          return [String(r.team_id), clean(r.name), w, l, 0];
+          const ot = Number(r.ot_losses ?? 0) + Number(r.shootout_losses ?? 0);
+          return [String(r.team_id), clean(r.name), Number(r.wins), Number(r.losses) + ot, 0, ot];
         }).filter((r) => r[2] + r[3] !== 0); // a number we cannot read stays in, for the rules to refuse
         s = add(y, rows);
       }

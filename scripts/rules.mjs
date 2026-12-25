@@ -6,6 +6,12 @@
 
 export const gamesIn = (season) => Object.values(season.rows).reduce((a, r) => a + r[0] + r[1] + (r[2] ?? 0), 0);
 
+/** How many of each club's losses came in overtime, where the feed says (a sixth number in its row): hockey fans read a record in three numbers. */
+export function overtimeLosses(rows) {
+  const known = rows.filter((r) => r[0] && r[5] !== undefined);
+  return known.length ? Object.fromEntries(known.map((r) => [r[0], r[5]])) : undefined;
+}
+
 /** Records nobody can use, not even on purpose: a missing number, or two rows for one club. */
 export function unusable(rows, y) {
   const problems = rows.filter((r) => !r.slice(2, 5).every((n) => Number.isInteger(n) && n >= 0)).map((r) => `${y} has an impossible record for ${r[1]}`);

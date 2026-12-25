@@ -28,6 +28,12 @@ describe("each league stands alone", () => {
     expect(season(today, "NFL", 2025).champ).toBe("nfl-sea");
   });
 
+  it("says which hockey losses came in overtime, in the season being played", () => {
+    expect(season(today, "NHL", 2026)).toMatchObject({ rows: { "nhl-nyr": [19, 19] }, ot: { "nhl-nyr": 3 } });
+    expect(season(today, "PWHL", 2026)).toMatchObject({ rows: { "pwhl-ott": [3, 3] }, ot: { "pwhl-ott": 1, "pwhl-bos": 0 } });
+    for (const [l, y] of [["NHL", 2025], ["PWHL", 2025], ["NFL", 2026]]) expect(season(today, l, y).ot, l).toBeUndefined();
+  });
+
   it("changes nothing when the feeds have nothing new", async () => {
     const r = await run(today);
     expect(r.held).toEqual([]);

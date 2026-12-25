@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { buildExtraLeague, EXTRA, extraMetros } from "./extra-leagues.mjs";
 import { findFinal } from "./finals.mjs";
 import { getJson as fetchJson, sleep } from "./get-json.mjs";
-import { checkLeague, checkSeason, resultsDay, rewritten, stampMoved, unusable } from "./rules.mjs";
+import { checkLeague, checkSeason, overtimeLosses, resultsDay, rewritten, stampMoved, unusable } from "./rules.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = path.join(ROOT, "src", "data", "data.json");
@@ -252,7 +252,7 @@ async function nhlSeasons({ getJson, now, teams }) {
       const l = (r.losses ?? 0) + (r.otLosses ?? 0);
       const t = r.ties ?? 0;
       if (w + l + t === 0) continue;
-      rows.push([nhlClub(r.teamName.default, y, teams)?.key ?? null, r.teamName.default, w, l, t]);
+      rows.push([nhlClub(r.teamName.default, y, teams)?.key ?? null, r.teamName.default, w, l, t, r.otLosses ?? 0]);
     }
     if (!rows.length) return null;
     // Regular season runs to mid April, the Final to late June. A season that runs late still has a moving last day.
@@ -272,7 +272,7 @@ function pack(league, s, teamByName) {
     if (key) rows[key] = rec;
     else if (merged?.match.test(name)) for (const club of merged.clubs) rows[teamByName.get(`${league}:${club}`).key] = rec;
   }
-  return { y: s.y, n: s.rows.length, sd: +sd.toFixed(5), live: s.live || undefined, postEnd: s.postEnd || undefined, rows };
+  return { y: s.y, n: s.rows.length, sd: +sd.toFixed(5), live: s.live || undefined, postEnd: s.postEnd || undefined, rows, ot: s.live ? overtimeLosses(s.rows) : undefined };
 }
 
 // One big-four league, start to finish. Throws when it cannot be trusted.
