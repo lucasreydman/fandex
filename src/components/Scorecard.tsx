@@ -203,11 +203,11 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
   return (
     <section aria-label={say("Your record")} className="rounded-[16px] border border-line bg-card">
       <div className="p-6 md:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <span className="text-[13px] leading-5 text-ink-2">Fan luck, {since}</span>
+        <div className="flex items-center justify-between gap-x-3">
+          <span className="min-w-0 text-[13px] leading-5 text-ink-2">Fan luck, {since}</span>
           <span className="ml-auto flex items-center gap-2">
-            <SavePicture path={links.picture} name="fandex.png" className={clsx(ACTION, "border border-line-2 text-ink hover:bg-raised max-sm:w-9 max-sm:justify-center max-sm:px-0")} />
-            <ShareButton path={links.page} text={`${theirs ? "This fan is" : "I’m"} luckier than ${n}% of fans. What about you?`} className={clsx(ACTION, "bg-ink text-bg")}>
+            <SavePicture path={links.picture} name="fandex.png" className={clsx(ACTION, "border border-line-2 text-ink hover:bg-raised max-sm:px-2.5")} />
+            <ShareButton path={links.page} text={`${theirs ? "This fan is" : "I’m"} luckier than ${n}% of fans. What about you?`} className={clsx(ACTION, "bg-ink text-bg max-sm:px-2.5")}>
               <ShareIcon size={16} strokeWidth={1.5} /> Share
             </ShareButton>
           </span>

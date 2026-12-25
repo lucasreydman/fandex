@@ -112,9 +112,9 @@ export function SavePicture({ path, name, className }: { path: string; name: str
   return (
     <span className="relative inline-flex">
       <button type="button" onClick={save} aria-label={words} aria-busy={state === "busy"} className={clsx(className, state === "busy" && "opacity-50")}>
-        <Download size={16} strokeWidth={1.5} /> <span className="max-sm:hidden">{words}</span>
+        <Download size={16} strokeWidth={1.5} /> <span className="max-sm:hidden">{words}</span><span className="sm:hidden">Save</span>
       </button>
-      {/* A phone has room for the mark alone, so what it needs to say goes under it. */}
+      {/* A phone has room for one short word, so anything more goes under it. */}
       <span role="status" className="sm:hidden">
         {state === "ready" && <Bubble align="right">Tap again to save</Bubble>}
         {state === "failed" && <Bubble align="right">Didn’t load. Tap again</Bubble>}
