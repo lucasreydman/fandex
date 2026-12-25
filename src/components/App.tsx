@@ -21,7 +21,7 @@ import { Seasons } from "./Seasons";
 import { Setup } from "./Setup";
 import type { SetupView } from "./Setup";
 import { TeamPicker } from "./TeamPicker";
-import { ThisSeason } from "./ThisSeason";
+import { ThisSeason, ThisSeasonLine, useThisSeason } from "./ThisSeason";
 import { Welcome } from "./Welcome";
 import { Tune } from "./Tune";
 import { EASE, IconButton, Logo, ThemeContext, Wordmark } from "./ui";
@@ -268,6 +268,8 @@ function Board({ state, set, picks, counted, whole }: {
   const result = useMemo(() => compute(data, deferred), [deferred]);
   const fan = useMemo(() => summarize(result, picks), [result, picks]);
 
+  const season = useThisSeason({ data, options: deferred, result, fan, picks, born: state.mode === "birth" });
+
   // Teams can be picked and still give no number, such as in a year with no finished season yet.
   const empty = fan ? null : uncounted(data, picks, deferred);
 
@@ -297,8 +299,8 @@ function Board({ state, set, picks, counted, whole }: {
       <div id="card" className="grid scroll-mt-20 gap-6">
         {fan ? (
           <>
-            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} />
-            <ThisSeason data={data} options={deferred} result={result} fan={fan} picks={picks} born={charted} />
+            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} now={<ThisSeasonLine rows={season} fan={fan} />} />
+            <ThisSeason data={data} live={deferred.includeLive} fan={fan} rows={season} born={charted} />
             {charted && points.length > 1 && (
               <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} />
             )}

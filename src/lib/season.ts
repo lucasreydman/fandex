@@ -13,7 +13,9 @@ export interface SeasonRow {
   ot: number | null;
   /** How the record compares with the seasons in the fan's years. */
   note: string;
-  /** The fan's number if this team wins the title, or null when a title is out of reach. */
+  /** How far from the nearer end that is, 0 being the best or the worst. Null when there is nothing to make of it: too early, or in the middle. */
+  far: number | null;
+  /** The fan's number if this team wins the title, or null when it no longer can. */
   title: number | null;
   /** Why there is no such number. */
   out: string | null;
@@ -21,8 +23,6 @@ export interface SeasonRow {
 
 /** Before this much of the season is played, a record says little. */
 const EARLY = 0.25;
-/** Champions from before this year won leagues too different to say what a title takes today. */
-const MODERN = 1980;
 
 const played = (row: Season["rows"][string]) => row[0] + row[1] + (row[2] ?? 0);
 
@@ -34,14 +34,9 @@ function fullSeason(league: League, { seasons }: LeagueData, now: Season): numbe
   return Math.max(longer, ...[now, ...(last ? [last] : [])].flatMap((s) => Object.values(s.rows).map(played)));
 }
 
-/** The poorest record that has won this league's title in modern times. */
-function poorestChampion({ seasons, draws }: LeagueData): number {
-  return Math.min(1, ...seasons.flatMap((s) => (s.y >= MODERN && !s.live && s.champ && s.rows[s.champ] ? [winPct(s.rows[s.champ], !!draws).pct] : [])));
-}
-
-/** "4th best of your 57 seasons", counting this one, from the nearer end. */
-function compare(pct: number, past: number[], born: boolean): string {
-  if (!past.length) return born ? "The first season of your lifetime" : "The first season in these years";
+/** "4th best of your 57 seasons", counting this one, from the nearer end. A place in the middle is not worth counting. */
+function compare(pct: number, past: number[], born: boolean): { far: number | null; note: string } {
+  if (!past.length) return { far: 0, note: born ? "The first season of your lifetime" : "The first season in these years" };
   const of = past.length + 1;
   const above = past.filter((p) => p > pct).length;
   const below = past.filter((p) => p < pct).length;
@@ -49,12 +44,13 @@ function compare(pct: number, past: number[], born: boolean): string {
   const ahead = good ? above : below;
   const word = good ? "best" : "worst";
   const whose = `of ${born ? "your " : ""}${of} seasons`;
-  if (ahead) return `${nth(ahead + 1)} ${word} ${whose}`;
-  if (above + below < past.length) return `Level with the ${word} ${whose}`;
-  return `The ${word} ${whose}`;
+  const level = above + below < past.length;
+  if (ahead >= Math.max(3, of / 3)) return { far: null, note: `In the middle ${whose}` };
+  const note = ahead ? `${nth(ahead + 1)} ${word} ${whose}` : `${level ? "Level with the" : "The"} ${word} ${whose}`;
+  return { far: ahead, note };
 }
 
-function nth(n: number): string {
+export function nth(n: number): string {
   const teen = n % 100 > 10 && n % 100 < 14;
   return `${n}${teen ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 }
@@ -67,13 +63,13 @@ export function seasonRow(data: Dataset, opts: Options, result: Result, picks: s
   const { games, pct } = winPct(row, !!league.draws);
   if (!games) return null;
   const full = fullSeason(team.league, league, season);
-  const left = full - played(row);
   const past = (result.byKey.get(team.key)?.series ?? []).filter((p) => !p.live).map((p) => p.pct);
-  // With no games left the playoffs may have gone without them. Before that, winning every one may still not be enough.
-  const out = left <= 0 ? "Regular season over" : (pct * games + left) / (games + left) < poorestChampion(league) ? "Too far back to win it all" : null;
+  // The league says who is out. With no games left the playoffs may also have gone on without them.
+  const out = season.out?.includes(team.key) ? "Out of the playoff race" : played(row) >= full ? "Regular season over" : null;
+  const { far, note } = played(row) < full * EARLY ? { far: null, note: `${played(row)} of ${full} games played` } : compare(pct, past, born);
   return {
     team, w: row[0], l: row[1], t: row[2] ?? 0, ot: season.ot ? season.ot[team.key] ?? 0 : null,
-    note: played(row) < full * EARLY ? `${played(row)} of ${full} games played` : compare(pct, past, born),
+    note, far,
     title: out ? null : ifChampion(data, opts, result, picks, team),
     out,
   };
@@ -92,3 +88,11 @@ export function thisSeason(data: Dataset, opts: Options, result: Result, fan: Fa
     return (season && seasonRow(data, opts, result, picks, born, team, season)) || [];
   }).sort((a, b) => (rise(b) === rise(a) ? 0 : rise(b) - rise(a)));
 }
+
+/** The row worth saying next to the number: the one nearest to a best or a worst, or else the first. */
+export function headline(rows: SeasonRow[]): SeasonRow | undefined {
+  return rows.reduce<SeasonRow | undefined>((a, b) => (a && (a.far ?? Infinity) <= (b.far ?? Infinity) ? a : b), undefined);
+}
+
+/** "12-2", or "19-16-3" in hockey, where the third number is losses in overtime. */
+export const recordNow = ({ w, l, t, ot }: SeasonRow) => (ot === null ? `${w}-${l}${t ? `-${t}` : ""}` : `${w}-${l - ot}-${ot}`);

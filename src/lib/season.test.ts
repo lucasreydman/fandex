@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { compute, DEFAULT_WEIGHTS, ifChampion, summarize } from "./engine";
-import { seasonRow, thisSeason } from "./season";
+import { headline, recordNow, seasonRow, thisSeason } from "./season";
 import { LEAGUES } from "./types";
 import type { Dataset, League, Options, Season } from "./types";
 
@@ -59,12 +59,15 @@ describe("what a title would do", () => {
     }
   });
 
-  it("is not offered to a team that can no longer get there", () => {
+  it("is offered until the league rules the team out", () => {
     const row = (...rec: [number, number] | [number, number, number]) => rowsFor(during("NFL", withRecord("nfl-nyj", rec)), ["nfl-nyj"])[0];
-    expect(row(10, 4).title).not.toBeNull();
-    expect(row(10, 4).out).toBeNull();
-    // At best 5-12: no champion has been near it.
-    expect(row(2, 12)).toMatchObject({ title: null, out: "Too far back to win it all" });
+    // However poor the record: only the league knows who is still in the race.
+    expect(row(2, 12).title).not.toBeNull();
+    expect(row(2, 12).out).toBeNull();
+    const data = during("NFL", withRecord("nfl-nyj", [5, 9]));
+    data.leagues.NFL!.seasons.at(-1)!.out = ["nfl-nyj"];
+    expect(rowsFor(data, ["nfl-nyj"])[0]).toMatchObject({ title: null, out: "Out of the playoff race" });
+    expect(rowsFor(data, ["nfl-ne"])[0].out).not.toBe("Out of the playoff race");
     // Every game played, a tie among them or not, and the playoffs may have started without them.
     expect(row(12, 5)).toMatchObject({ title: null, out: "Regular season over" });
     expect(row(12, 4, 1)).toMatchObject({ title: null, out: "Regular season over" });
@@ -86,6 +89,17 @@ describe("the season against the fan's own", () => {
     expect(note(9, 5, { from: 2025 })).toBe("The first season of your lifetime");
   });
 
+  it("does not count places in the middle", () => {
+    expect(note(7, 7)).toBe("In the middle of your 56 seasons");
+  });
+
+  it("leads with the team nearest to a best or a worst", () => {
+    const rows = [{ far: null }, { far: 12 }, { far: 0 }, { far: 0 }].map((r, i) => ({ ...r, w: i })) as unknown as Parameters<typeof headline>[0];
+    expect(headline(rows)?.w).toBe(2);
+    expect(headline(rows.slice(0, 1))?.w).toBe(0);
+    expect(headline([])).toBeUndefined();
+  });
+
   it("waits for a quarter of the season", () => {
     expect(note(4, 0)).toBe("4 of 17 games played");
     expect(note(5, 0)).toBe("The best of your 56 seasons");
@@ -97,7 +111,10 @@ describe("a hockey record", () => {
     const data = during("NHL", withRecord("nhl-nyr", [19, 19]));
     expect(rowsFor(data, ["nhl-nyr"])[0]).toMatchObject({ w: 19, l: 19, ot: null });
     data.leagues.NHL!.seasons.at(-1)!.ot = { "nhl-nyr": 5 };
-    expect(rowsFor(data, ["nhl-nyr"])[0]).toMatchObject({ w: 19, l: 19, ot: 5 });
+    const row = rowsFor(data, ["nhl-nyr"])[0];
+    expect(row).toMatchObject({ w: 19, l: 19, ot: 5 });
+    expect(recordNow(row)).toBe("19-14-5");
+    expect(recordNow({ ...row, ot: null, w: 8, l: 5, t: 1 })).toBe("8-5-1");
   });
 });
 

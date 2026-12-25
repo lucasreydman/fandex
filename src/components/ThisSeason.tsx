@@ -1,54 +1,84 @@
 "use client";
 
+import { ArrowDown } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { useMemo, useSyncExternalStore } from "react";
 import { through } from "@/lib/fresh";
-import { thisSeason } from "@/lib/season";
+import { headline, nth, recordNow, thisSeason } from "@/lib/season";
+import type { SeasonRow } from "@/lib/season";
 import type { Dataset, FanSummary, Options, Result } from "@/lib/types";
-import { Logo, record } from "./ui";
+import { Logo } from "./ui";
 
 /** When the page was opened. The server only knows when the data was built. */
 const OPENED = Date.now();
 const never = () => () => {};
+const NONE: SeasonRow[] = [];
 
-/** The picked teams that are playing now, a short row each. Nothing at all between seasons. */
-export function ThisSeason({ data, options, result, fan, picks, born }: { data: Dataset; options: Options; result: Result; fan: FanSummary; picks: string[]; born: boolean }) {
+/** Whether a title would move the number as it is shown. */
+const lifts = (r: SeasonRow, fan: FanSummary) => r.title !== null && Math.round(r.title) > Math.round(fan.index);
+
+/** The picked teams that are playing now. None at all between seasons. */
+export function useThisSeason({ data, options, result, fan, picks, born }: { data: Dataset; options: Options; result: Result; fan: FanSummary | null; picks: string[]; born: boolean }): SeasonRow[] {
   const now = useSyncExternalStore(never, () => OPENED, () => Date.parse(data.generatedAt));
-  const rows = useMemo(() => thisSeason(data, options, result, fan, picks, born, now), [data, options, result, fan, picks, born, now]);
+  return useMemo(() => (fan ? thisSeason(data, options, result, fan, picks, born, now) : NONE), [data, options, result, fan, picks, born, now]);
+}
+
+/** The one that stands out most, in a line that leads down to the rest. */
+export function ThisSeasonLine({ rows, fan }: { rows: SeasonRow[]; fan: FanSummary }) {
+  const still = useReducedMotion();
+  const row = headline(rows);
+  if (!row) return null;
+  // A record in the middle of the pack says little, but what is still to play for does.
+  const says = row.far === null && lifts(row, fan) ? `win it all and you go to ${Math.round(row.title!)}%` : row.note.replace(/^[A-Z]/, (c) => c.toLowerCase());
+  return (
+    <button
+      type="button"
+      onClick={() => document.getElementById("this-season")?.scrollIntoView({ behavior: still ? "instant" : "smooth" })}
+      className="group -mb-2 mt-2 flex min-h-11 items-center gap-2.5 text-left text-[15px] leading-5 text-ink"
+    >
+      <Logo team={row.team} size={28} />
+      <span className="text-pretty">
+        <span className="underline decoration-line-2 underline-offset-4 transition-colors duration-150 group-hover:decoration-ink">{row.team.name} <span className="num whitespace-nowrap text-[14px]">{recordNow(row)}</span></span>
+        , {says}
+      </span>
+      <ArrowDown size={16} strokeWidth={1.5} className="shrink-0 text-ink-2" />
+    </button>
+  );
+}
+
+/** A short row for each picked team that is playing now, with what a title would do. */
+export function ThisSeason({ data, live, fan, rows, born }: { data: Dataset; /** Unfinished seasons count already. */ live: boolean; fan: FanSummary; rows: SeasonRow[]; born: boolean }) {
   if (!rows.length) return null;
   const from = Math.round(fan.index);
-  // At either end of the scale a title may change nothing, which takes one line to say and not a column of the same number.
-  const stakes = rows.some((r) => r.title !== null && Math.round(r.title) !== from);
-  const notes = [
-    through(data),
-    !options.includeLive && "Counts when it ends",
-    !stakes && rows.some((r) => r.title !== null) && `Even a title leaves you at ${from}%`,
-  ].filter(Boolean);
+  // Near either end of the scale a title may not move the number. It is still a title, so count it.
+  const another = `A title would be ${born ? `your ${nth(fan.titles + 1)}` : `number ${fan.titles + 1}`}`;
 
   return (
     <section aria-labelledby="this-season" className="rounded-[16px] border border-line bg-card px-6 py-5 md:px-8 md:py-6">
-      <div className="flex items-end justify-between gap-6">
+      <div className="flex items-end justify-between gap-4">
         <div>
-          <h3 id="this-season" className="text-[15px] font-medium leading-5 text-ink">This season so far</h3>
-          <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{notes.join(". ")}</p>
+          <h3 id="this-season" className="scroll-mt-24 text-[15px] font-medium leading-5 text-ink">This season so far</h3>
+          <p className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{through(data)}{!live && <>. <span className="md:whitespace-nowrap">Not in your number until it ends</span></>}</p>
         </div>
         {/* A phone has room to say it once, above the numbers. Wider screens say it on each row. */}
-        {stakes && <p aria-hidden className="shrink-0 md:hidden text-right text-[13px] leading-[18px] text-ink-2">Win it all and you<br />go from {from}% to</p>}
+        {rows.some((r) => lifts(r, fan)) && <p aria-hidden className="shrink-0 text-right text-[13px] leading-[18px] text-ink-2 md:hidden">If they<br />win it all</p>}
       </div>
       <ul className="mt-3 grid gap-3">
-        {rows.map(({ team, w, l, t, ot, note, title, out }) => (
-          <li key={team.key} className="flex items-center gap-3">
-            <Logo team={team} size={36} />
+        {rows.map((r) => (
+          <li key={r.team.key} className="flex items-center gap-3">
+            <Logo team={r.team} size={36} />
             <div className="min-w-0 flex-1 md:max-w-[312px] lg:max-w-[348px]">
-              <div className="text-[15px] leading-5 text-ink">{team.name} <span className="num whitespace-nowrap text-[14px]">{ot === null ? record(w, l, t) : `${w}-${l - ot}-${ot}`}</span></div>
-              <div className="text-[13px] leading-[18px] text-ink-2">{note}</div>
+              <div className="text-[15px] leading-5 text-ink">{r.team.name} <span className="num whitespace-nowrap text-[14px]">{recordNow(r)}</span></div>
+              <div className="text-[13px] leading-[18px] text-ink-2">{r.note}</div>
             </div>
-            {stakes && title !== null && (
-              <p className="flex shrink-0 items-baseline gap-2 md:flex-1">
-                <span className="text-[15px] text-ink-2 max-md:sr-only">Win it all and you go from {from}% to</span>
-                <span className="display text-[28px] text-ink">{Math.round(title)}<span className="text-[18px] text-ink-3">%</span></span>
+            {lifts(r, fan) ? (
+              <p className="flex shrink-0 items-baseline gap-1.5 text-ink-2 max-md:flex-col-reverse max-md:items-end max-md:gap-0.5 max-md:text-[13px] max-md:leading-4 md:flex-1 md:text-[15px]">
+                <span><span className="max-md:sr-only">Win it all and you go </span>from {from}%<span className="max-md:sr-only"> to</span></span>
+                <span className="display text-[28px] text-ink">{Math.round(r.title!)}<span className="text-[18px] text-ink-3">%</span></span>
               </p>
+            ) : (
+              <p className="shrink-0 text-ink-2 max-md:w-[92px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{r.out ?? another}</p>
             )}
-            {out && <p className="shrink-0 text-ink-2 max-md:w-[76px] max-md:text-right max-md:text-[13px] max-md:leading-[18px] md:flex-1 md:text-[15px]">{out}</p>}
           </li>
         ))}
       </ul>

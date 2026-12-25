@@ -166,12 +166,14 @@ function Stat({ label, value, lead, note, children }: { label: string; value?: n
   );
 }
 
-export function Scorecard({ result, fan, eraLabel, born }: {
+export function Scorecard({ result, fan, eraLabel, born, now }: {
   result: Result;
   fan: FanSummary;
   eraLabel: string;
   /** The birth year, when the years were chosen that way. */
   born: number | null;
+  /** A line about the season being played, under the verdict. */
+  now?: React.ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
   const [explained, setExplained] = useState(false);
@@ -227,6 +229,7 @@ export function Scorecard({ result, fan, eraLabel, born }: {
             <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
             <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
             <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? v.line}</p>
+            {now}
           </div>
           <CityScale result={result} fan={fan} />
         </div>
