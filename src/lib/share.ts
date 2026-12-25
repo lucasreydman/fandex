@@ -89,10 +89,10 @@ export function oldLink(search: string, session: Session): string | null {
   return session.showing === "link" ? `/r/${fanPath(visible(session))}` : null;
 }
 
-/** The friend a visitor came from, "?vs=1990/nfl-nyj", so the setup can lead back to them. */
+/** The friend a visitor came from, "?vs=1990/nfl-nyj", or the two on one link, so the setup can lead back to them. */
 export function cameFrom(search: string): string | null {
   const vs = new URLSearchParams(search).get("vs");
-  return vs && new RegExp(`^${FAN}$`).test(vs) ? vs : null;
+  return vs && new RegExp(`^${FAN}(?:/${FAN})?$`).test(vs) ? vs : null;
 }
 
 /** The card speaks to its owner. The same sentence about somebody else. */

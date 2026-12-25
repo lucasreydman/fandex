@@ -2,13 +2,13 @@
 
 import clsx from "clsx";
 import { Check } from "lucide-react";
-import { Fragment, useLayoutEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { plain, savedPath } from "@/lib/share";
+import { plain, savedPath, scoredLike } from "@/lib/share";
 import type { Side } from "@/lib/side";
 import { stored } from "@/lib/state";
 import type { Team } from "@/lib/types";
-import { gap, label, rows } from "@/lib/versus";
+import { gap, label, rows, theFan } from "@/lib/versus";
 import type { Mine } from "@/lib/versus";
 import { BIG, Go, Percent, Quiet } from "./bits";
 import { Detail } from "./Detail";
@@ -70,27 +70,50 @@ export function SendBack({ mine, theirs, path }: { mine: Side; theirs: Side; pat
   );
 }
 
+/** For a third fan who has teams here: their own number, and the way to compare it with either of the two. */
+function Third({ sides, own }: { sides: [Side, Side]; own: string }) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => {
+    let gone = false;
+    import("@/lib/side").then((m) => { if (!gone) setN(m.side(scoredLike(own, sides[0].path))?.n ?? null); }).catch(() => { /* the two buttons work without it */ });
+    return () => { gone = true; };
+  }, [own, sides]);
+  return (
+    <div className="w-full">
+      <p className="min-h-6 text-[17px] font-medium leading-6 text-ink">{n !== null && `You’re luckier than ${n}% of fans`}</p>
+      <p className="mt-1 text-[15px] leading-[22px] text-ink-2">Put yours next to</p>
+      <div className="mt-3 flex flex-wrap gap-3">
+        {sides.map((s, i) => <Go key={i} href={`/r/${s.path}`}>{theFan(sides, i as 0 | 1)}</Go>)}
+      </div>
+    </div>
+  );
+}
+
 /** A link that holds two fans. Neither is called "you" unless this browser's own teams are one of them. */
 export function Two({ sides }: { sides: [Side, Side] }) {
   const [mine, setMine] = useState<Mine>(null);
+  /** The visitor's own fan, when they have saved one. */
+  const [own, setOwn] = useState<string | null>(null);
   const [a, b] = sides;
   useLayoutEffect(() => {
     const own = savedPath(stored())?.path;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setOwn(own ?? null);
     setMine(own === plain(a.path) ? 0 : own === plain(b.path) ? 1 : null);
+    /* eslint-enable react-hooks/set-state-in-effect */
     delete document.documentElement.dataset.boot;
   }, [a.path, b.path]);
   return (
     <>
       <Pair sides={sides} mine={mine}>
-        {mine === null ? <Go href="/">What’s yours?</Go> : (
+        {mine === null ? (own ? <Third sides={sides} own={own} /> : <Go href={`/?vs=${a.path}/${b.path}`}>What’s yours?</Go>) : (
           <>
             <SendBack mine={sides[mine]} theirs={sides[1 - mine]} path={`/r/${a.path}/${b.path}`} />
             <Quiet href="/">See your full card</Quiet>
           </>
         )}
       </Pair>
-      {sides.map((s, i) => <Detail key={i} side={s} title={mine === i ? "Your teams" : s.who} alone={false} />)}
+      {sides.map((s, i) => <Detail key={i} side={s} title={mine === i ? "Your teams" : s.who} alone={false} yours={mine === i} />)}
     </>
   );
 }

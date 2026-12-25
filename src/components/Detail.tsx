@@ -1,16 +1,18 @@
+import { theirs } from "@/lib/share";
 import type { Side } from "@/lib/side";
 import type { Team } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { Logo } from "./ui";
 
 /** Why the number is what it is: the story, and every season of every team. */
-export function Detail({ side, title, alone }: { side: Side; title: string; alone: boolean }) {
+export function Detail({ side, title, alone, yours }: { side: Side; title: string; alone: boolean; yours: boolean }) {
+  const say = (s: string) => (yours ? s : theirs(s));
   const stats = [["Titles", side.titles], ["Finals lost", side.finalsLost], ["Great seasons", side.elite], ["Awful seasons", side.dud]] as const;
   return (
     <section aria-label={title} className="mt-6 rounded-[16px] border border-line bg-card p-6 md:p-10">
       {!alone && <h2 className="mb-4 text-[20px] font-medium leading-7 text-ink">{title}</h2>}
       <div className="grid gap-3 text-pretty text-[17px] leading-6 text-ink">
-        {side.story.map((l) => <p key={l}>{l}</p>)}
+        {side.story.map((l) => <p key={l}>{say(l)}</p>)}
       </div>
       {side.leftOut.map((l) => <p key={l} className="mt-3 text-[13px] leading-5 text-ink-2">{l}</p>)}
       {alone && (
@@ -34,7 +36,7 @@ export function Detail({ side, title, alone }: { side: Side; title: string; alon
               <Logo team={team as Team} size={36} />
               <div className="min-w-0">
                 <div className="text-[15px] leading-5 text-ink">{team.name}</div>
-                <div className="text-[13px] leading-[18px] text-ink-2">{line}</div>
+                <div className="text-[13px] leading-[18px] text-ink-2">{say(line)}</div>
                 <div className="num text-[12px] leading-4 text-ink-3">{place}</div>
               </div>
             </div>

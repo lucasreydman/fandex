@@ -69,6 +69,8 @@ describe("the path of a shared result", () => {
 
   it("only leads back to a real path", () => {
     expect(cameFrom("?vs=1990/nfl-nyj&fbclid=1")).toBe("1990/nfl-nyj");
+    expect(cameFrom("?vs=1990/nfl-nyj/all/nfl-chi")).toBe("1990/nfl-nyj/all/nfl-chi");
+    expect(cameFrom("?vs=1990/nfl-nyj//evil.example")).toBeNull();
     expect(cameFrom("?vs=//evil.example")).toBeNull();
     expect(cameFrom("")).toBeNull();
   });

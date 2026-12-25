@@ -71,6 +71,8 @@ export function App() {
   /** The friend whose result the visitor came from, and whether the setup should now lead back to them. */
   const [friend, setFriend] = useState<string | null>(null);
   const [back, setBack] = useState(false);
+  // A link can hold two fans, each with a slash in the path.
+  const friends = friend && friend.split("/").length > 2 ? "friends’" : "friend’s";
 
   /** What this browser's saved copy says, so it is only written when the visitor changes something. */
   const written = useRef("");
@@ -212,9 +214,11 @@ export function App() {
                 />
               </div>
             )}
-            {friend && !back && hasTeams(state) && (
-              <p className="pt-4 text-[15px] leading-6"><a href={`/r/${friend}`} className="font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink">See it next to your friend’s</a></p>
-            )}
+            {friend && !back && (!hasTeams(state) ? (
+              <p className="pt-4 text-[15px] leading-6 text-ink-2">Pick your teams to see them next to your {friends}</p>
+            ) : (
+              <p className="pt-4 text-[15px] leading-6"><a href={`/r/${friend}`} className="font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink">See it next to your {friends}</a></p>
+            ))}
             {!ready && <Waiting />}
             <div className="boot-page">
             <Setup view={view} onView={setSetup} state={state} teams={data.teams} intro={intro} theirs={session.showing === "link"}>
