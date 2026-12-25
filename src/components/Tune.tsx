@@ -3,8 +3,10 @@
 import { RotateCcw, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { DEFAULT_WEIGHTS } from "@/lib/engine";
+import { freshness } from "@/lib/fresh";
 import type { State } from "@/lib/state";
-import type { League, Weights } from "@/lib/types";
+import type { Dataset, League, Weights } from "@/lib/types";
+import raw from "@/data/data.json";
 import { LeagueLabel, Segmented, Switch } from "./ui";
 
 const PARTS: { key: keyof Weights; label: string; note: string }[] = [
@@ -12,6 +14,8 @@ const PARTS: { key: keyof Weights; label: string; note: string }[] = [
   { key: "consistency", label: "Typical season", note: "How good an ordinary year was, so ten great years and ten terrible ones don’t cancel out" },
   { key: "titles", label: "Championships", note: "Titles won against what an average club would have won" },
 ];
+
+const FRESH = freshness(raw as unknown as Dataset);
 
 export function Tune({
   open, onClose, state, set, liveNote, leagues,
@@ -141,6 +145,7 @@ export function Tune({
           <div className="mt-3 grid gap-3">
             <Switch checked={state.includeLive} onChange={(v) => set({ includeLive: v })} label="Count seasons in progress" />
             <p className="text-[12px] leading-4 text-ink-3">{liveNote}</p>
+            <p className="text-[12px] leading-4 text-ink-3">{FRESH}</p>
           </div>
 
           <h3 className="mt-8 text-[13px] text-ink-2">Look</h3>
@@ -169,7 +174,7 @@ export function Tune({
               Franchise history follows each league’s official record through moves and renames. The Sonics’ seasons belong to the Thunder, the 1988 to 2002 Hornets to today’s Hornets, and the first Winnipeg Jets to the Coyotes, who remain as an inactive franchise while Utah starts fresh in 2024. Rival leagues that later merged in, such as the ABA and WHA, are not counted; the AFL of the 1960s is.
             </p>
             <p>
-              Standings come from ESPN and from the NHL and PWHL, and refresh each night. Older NFL and NBA seasons and all MLS, WNBA, NWSL, PWHL and CFL history are checked against Wikipedia. The CFL has no live feed, so it updates when a season ends.
+              Standings come from ESPN and from the NHL and PWHL. Older NFL and NBA seasons and all MLS, WNBA, NWSL, PWHL and CFL history are checked against Wikipedia. The CFL has no live feed, so it updates when a season ends.
             </p>
           </div>
         </div>
