@@ -101,7 +101,9 @@ describe("opening someone's link", () => {
   it("becomes the visitor's own when they have no teams and change it", () => {
     const s = visit(FRIEND);
     expect(edit(s, { tab: "seasons" })).toMatchObject({ showing: "link", chosen: false });
-    expect(edit(s, { year: 1991 })).toMatchObject({ showing: "mine", chosen: true, mine: { year: 1991 } });
+    const s2 = edit(s, { year: 1991 });
+    expect(s2).toMatchObject({ showing: "mine", chosen: true, adopted: true, mine: { year: 1991 } });
+    expect(visible(reduce(s2, { type: "link" })).year).toBe(1990);
   });
 
   it("saves a colour preference without saving their teams", () => {

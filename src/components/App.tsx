@@ -9,7 +9,7 @@ import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
 import { bounds, compute, curve, seasonLabel, summarize } from "@/lib/engine";
 import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
-import type { State, Tab } from "@/lib/state";
+import type { Picks, State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
 import type { Dataset, League } from "@/lib/types";
 import { Curve } from "./Curve";
@@ -17,6 +17,8 @@ import { LinkBar } from "./LinkBar";
 import { Rankings } from "./Rankings";
 import { Scorecard } from "./Scorecard";
 import { Seasons } from "./Seasons";
+import { Setup } from "./Setup";
+import type { SetupView } from "./Setup";
 import { TeamPicker } from "./TeamPicker";
 import { Welcome } from "./Welcome";
 import { Tune } from "./Tune";
@@ -60,6 +62,9 @@ export function App() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
   const [tuning, setTuning] = useState(false);
   const [welcome, setWelcome] = useState(false);
+  /** The headline and controls fold into a line once there is a team. With none, they are always out in full. */
+  const [setup, setSetup] = useState<SetupView>("line");
+  const view = hasTeams(state) ? setup : "full";
 
   /** What this browser's saved copy says, so it is only written when the visitor changes something. */
   const written = useRef("");
@@ -106,12 +111,18 @@ export function App() {
 
   const set = useCallback((patch: Partial<State>) => dispatch({ type: "edit", patch }), []);
 
-  const finishWelcome = useCallback((finished: boolean) => {
+  const finishWelcome = (finished: boolean) => {
     setWelcome(false);
     // Closing the setup counts as a visit, so it does not come back; from a link, it leads back to the link.
     if (!finished) { save(session, MAX); dispatch({ type: "link" }); }
-    if (finished) requestAnimationFrame(() => document.getElementById("card")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }, [session]);
+    if (finished) { setSetup("line"); window.scrollTo({ top: 0, behavior: "instant" }); }
+  };
+
+  // A first team picked on the page leaves everything where it is, so the next one can be picked too.
+  const pick = (picks: Picks) => {
+    if (view === "full") setSetup("full");
+    set({ picks });
+  };
 
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
@@ -161,27 +172,23 @@ export function App() {
           </header>
 
           <main id="top" className="mx-auto max-w-[1280px] px-4 pb-24 sm:px-8">
-            {session.showing === "link" && (
+            {(session.showing === "link" || session.adopted) && (
               <div className="pt-4">
                 <LinkBar
                   hasOwn={hasTeams(session.mine)}
-                  onOwn={() => { if (!hasTeams(session.mine)) setWelcome(true); dispatch({ type: "mine" }); }}
+                  adopted={!!session.adopted}
+                  onLink={() => dispatch({ type: "link" })}
+                  onOwn={() => { if (!hasTeams(session.mine)) setWelcome(true); dispatch({ type: "mine" }); setSetup("line"); }}
                   onKeep={() => dispatch({ type: "keep" })}
                 />
               </div>
             )}
             {!ready && <Waiting />}
             <div className="boot-page">
-            <section className="pb-12 pt-12 lg:pt-16">
-              <h1 className="display text-[44px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[64px]">Every season, one scale</h1>
-              <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">
-                {intro}
-              </p>
-              <div className="boot-years mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-2">
-                <YearDial state={state} set={set} min={MIN} max={MAX} allTimeNote={allTimeNote} />
-                <TeamPicker teams={data.teams} leagues={AVAILABLE} picks={state.picks} onChange={(p) => set({ picks: p })} />
-              </div>
-            </section>
+            <Setup view={view} onView={setSetup} state={state} teams={data.teams} intro={intro}>
+              <YearDial state={state} set={set} min={MIN} max={MAX} allTimeNote={allTimeNote} />
+              <TeamPicker teams={data.teams} leagues={AVAILABLE} picks={state.picks} onChange={pick} />
+            </Setup>
 
             {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them. */}
             <div className="boot-years">
