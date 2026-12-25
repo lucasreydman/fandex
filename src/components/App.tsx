@@ -86,11 +86,16 @@ export function App() {
   const fan = useMemo(() => summarize(result, picks), [result, picks]);
 
   // The birth-year curve does not depend on the dial, so dragging the dial never recomputes it.
-  const curveKey = useDeferredValue(useMemo(() => ({ picks, weights: state.weights, halfLife: state.halfLife, includeLive: state.includeLive, excludeInactive: !state.includeInactive }), [picks, state.weights, state.halfLife, state.includeLive, state.includeInactive]));
+  // It is only drawn for a birth year, so it is only worked out for one.
+  const charted = state.mode === "birth";
+  const curveKey = useDeferredValue(useMemo(
+    () => (charted && picks.length ? { picks, weights: state.weights, halfLife: state.halfLife, includeLive: state.includeLive, off: state.off, excludeInactive: !state.includeInactive } : null),
+    [charted, picks, state.weights, state.halfLife, state.includeLive, state.off, state.includeInactive],
+  ));
   const points = useMemo(() => {
-    if (!curveKey.picks.length) return [];
-    const base = { from: MIN, to: MAX, includeLive: curveKey.includeLive, weights: curveKey.weights, halfLife: curveKey.halfLife, excludeInactive: curveKey.excludeInactive };
-    return curve(data, base, curveKey.picks, MIN, MAX - 2);
+    if (!curveKey) return [];
+    const { picks: keys, off, ...rest } = curveKey;
+    return curve(data, { ...rest, from: MIN, to: MAX, leagues: LEAGUES.filter((l) => !off.includes(l)) }, keys, MIN, MAX);
   }, [curveKey]);
 
   const lead = picks.length ? data.teams.find((t) => t.key === picks[0]) : undefined;

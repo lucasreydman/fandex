@@ -1,5 +1,5 @@
 import { LEAGUES } from "./types";
-import type { CitySpell, Dataset, FanSummary, League, MetroStat, Options, Result, SeasonPoint, Team, TeamStat, Weights } from "./types";
+import type { CitySpell, Dataset, FanSummary, League, MetroStat, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
 
 export const DEFAULT_WEIGHTS: Weights = { record: 50, consistency: 30, titles: 20 };
 
@@ -43,75 +43,112 @@ function std(values: number[]): { mean: number; sd: number } {
   return { mean, sd };
 }
 
-/** One season with the weights the scoring needs, kept private to this file. */
-type Scored = SeasonPoint & { k: number; surplus: number };
+/** What one season adds to a franchise's totals. */
+interface Line { w: number; l: number; t: number; pct: number; z: number; k: number; surplus: number; champ: boolean; runnerUp: boolean }
+type Scored = SeasonPoint & Line;
 
-interface Totals { seasons: number; w: number; l: number; t: number; pct: number; avgZ: number; titleRate: number; titles: number; finalsLost: number; elite: number; dud: number }
+/** A franchise's season as the scoring sees it, or null when it did not play. */
+function line(s: Season, key: string, draws: boolean, k: number): Line | null {
+  const row = s.rows[key];
+  if (!row) return null;
+  const t = row[2] ?? 0;
+  const games = row[0] + row[1] + (draws ? t : 0);
+  if (!games) return null;
+  const pct = (row[0] + (draws ? t / 2 : 0)) / games;
+  const champ = s.champ === key || !!s.also?.some((a) => a.champ === key);
+  const runnerUp = s.runnerUp === key || !!s.also?.some((a) => a.runnerUp === key);
+  // Titles against what an average club would expect that year. The AFL years
+  // of 1960-65 had two championships on offer; a live season has none yet.
+  const available = 1 + (s.also?.length ?? 0);
+  return {
+    w: row[0], l: row[1], t, pct, z: s.sd > 0 ? (pct - 0.5) / s.sd : 0, k, champ, runnerUp,
+    surplus: s.decided ? k * ((champ ? 1 : 0) - available / s.n) : 0,
+  };
+}
+
+/** Running totals. Only ever added to, so a span can grow a season at a time. */
+class Totals {
+  seasons = 0; w = 0; l = 0; t = 0; titles = 0; finalsLost = 0; elite = 0; dud = 0;
+  private won = 0; private played = 0; private zSum = 0; private kSum = 0; private surplus = 0;
+  private draws: boolean;
+  constructor(draws: boolean) { this.draws = draws; }
+  add(p: Line) {
+    this.seasons++;
+    this.w += p.w; this.l += p.l; this.t += p.t;
+    // Where draws are part of the game they count as half a win; elsewhere the rare tie is left out.
+    this.won += p.k * (p.w + (this.draws ? p.t / 2 : 0));
+    this.played += p.k * (p.w + p.l + (this.draws ? p.t : 0));
+    this.zSum += p.k * p.z; this.kSum += p.k; this.surplus += p.surplus;
+    if (p.champ) this.titles++;
+    if (p.runnerUp) this.finalsLost++;
+    if (p.z >= 1) this.elite++;
+    if (p.z <= -1) this.dud++;
+  }
+  get pct() { return this.won / this.played; }
+  get avgZ() { return this.zSum / this.kSum; }
+  get titleRate() { return this.surplus / this.kSum; }
+}
 
 function total(points: Scored[], draws: boolean): Totals {
-  let w = 0, l = 0, t = 0, ww = 0, wl = 0, wt = 0, zSum = 0, kSum = 0, surplus = 0, titles = 0, finalsLost = 0, elite = 0, dud = 0;
-  for (const p of points) {
-    w += p.w; l += p.l; t += p.t;
-    ww += p.k * p.w; wl += p.k * p.l; wt += p.k * p.t;
-    zSum += p.k * p.z; kSum += p.k; surplus += p.surplus;
-    if (p.champ) titles++;
-    if (p.runnerUp) finalsLost++;
-    if (p.z >= 1) elite++;
-    if (p.z <= -1) dud++;
-  }
-  // Where draws are part of the game they count as half a win; elsewhere the rare tie is left out.
-  const pct = draws ? (ww + wt / 2) / (ww + wl + wt) : ww / (ww + wl);
-  return { seasons: points.length, w, l, t, pct, avgZ: zSum / kSum, titleRate: surplus / kSum, titles, finalsLost, elite, dud };
+  const t = new Totals(draws);
+  for (const p of points) t.add(p);
+  return t;
+}
+
+/** The last step of the scoring: how a franchise's totals compare with the rest of its league. */
+function scorer(league: Totals[], weights: Weights) {
+  const wSum = weights.record + weights.consistency + weights.titles || 1;
+  // How spread out this league is over the span: RMS distance of franchise records from .500.
+  const leagueSd = Math.sqrt(league.reduce((a, t) => a + (t.pct - 0.5) ** 2, 0) / league.length);
+  const title = std(league.map((t) => t.titleRate));
+  return (t: Totals) => {
+    const z = leagueSd > 0 ? (t.pct - 0.5) / leagueSd : 0;
+    const titleZ = title.sd > 0 ? (t.titleRate - title.mean) / title.sd : 0;
+    const blend = (weights.record * z + weights.consistency * t.avgZ * SEASON_Z_SCALE + weights.titles * titleZ) / wSum;
+    return { z, titleZ, composite: blend * (t.seasons / (t.seasons + PRIOR_SEASONS)) };
+  };
+}
+
+/** Where a composite falls between the worst franchise (0) and the best (100). */
+function place(composite: number, min: number, max: number): number {
+  return max > min ? ((composite - min) / (max - min)) * 100 : 50;
+}
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+
+/** The seasons of a league that count, and how much each weighs. */
+function counted(data: Dataset, opts: Options, league: League) {
+  const source = data.leagues[league];
+  if (!source || (opts.leagues && !opts.leagues.includes(league))) return null;
+  const seasons = source.seasons.filter((s) => s.y >= opts.from && s.y <= opts.to && (opts.includeLive || !s.live));
+  if (!seasons.length) return null;
+  const latest = seasons[seasons.length - 1].y;
+  return {
+    seasons, draws: !!source.draws,
+    teams: data.teams.filter((t) => t.league === league && !(opts.excludeInactive && t.inactive)),
+    weightOf: (y: number) => (opts.halfLife > 0 ? 0.5 ** ((latest - y) / opts.halfLife) : 1),
+  };
 }
 
 export function compute(data: Dataset, opts: Options): Result {
-  const wSum = opts.weights.record + opts.weights.consistency + opts.weights.titles || 1;
-  const wRecord = opts.weights.record / wSum;
-  const wConsistency = opts.weights.consistency / wSum;
-  const wTitles = opts.weights.titles / wSum;
-
   const stats: TeamStat[] = [];
   const spells: CitySpell[] = [];
   const span = {} as Result["span"];
 
   for (const league of LEAGUES) {
-    const source = data.leagues[league];
+    const source = counted(data, opts, league);
     span[league] = null;
-    if (!source || (opts.leagues && !opts.leagues.includes(league))) continue;
-    const draws = !!source.draws;
-    const seasons = source.seasons.filter(
-      (s) => s.y >= opts.from && s.y <= opts.to && (opts.includeLive || !s.live),
-    );
-    span[league] = seasons.length ? { first: seasons[0].y, last: seasons[seasons.length - 1].y, count: seasons.length } : null;
-    if (!seasons.length) continue;
-    const latest = seasons[seasons.length - 1].y;
-    const weightOf = (y: number) => (opts.halfLife > 0 ? 0.5 ** ((latest - y) / opts.halfLife) : 1);
+    if (!source) continue;
+    const { seasons, draws, weightOf } = source;
+    span[league] = { first: seasons[0].y, last: seasons[seasons.length - 1].y, count: seasons.length };
 
     const rows: { stat: TeamStat; points: Scored[]; totals: Totals }[] = [];
-    for (const team of data.teams) {
-      if (team.league !== league || (opts.excludeInactive && team.inactive)) continue;
+    for (const team of source.teams) {
       const points: Scored[] = [];
       for (const s of seasons) {
-        const row = s.rows[team.key];
-        if (!row) continue;
-        const games = row[0] + row[1] + (draws ? row[2] ?? 0 : 0);
-        if (!games) continue;
-        const pct = (row[0] + (draws ? (row[2] ?? 0) / 2 : 0)) / games;
-        const k = weightOf(s.y);
-        const champ = s.champ === team.key || !!s.also?.some((a) => a.champ === team.key);
-        const runnerUp = s.runnerUp === team.key || !!s.also?.some((a) => a.runnerUp === team.key);
+        const p = line(s, team.key, draws, weightOf(s.y));
+        if (!p) continue;
         const era = eraAt(team, s.y);
-        // Titles against what an average club would expect that year. The AFL years
-        // of 1960-65 had two championships on offer; a live season has none yet.
-        const available = 1 + (s.also?.length ?? 0);
-        points.push({
-          y: s.y, w: row[0], l: row[1], t: row[2] ?? 0, pct,
-          z: s.sd > 0 ? (pct - 0.5) / s.sd : 0,
-          champ, runnerUp, live: !!s.live,
-          as: era.name !== team.name ? era.name : undefined,
-          metro: era.metro,
-          k, surplus: s.decided ? k * ((champ ? 1 : 0) - available / s.n) : 0,
-        });
+        points.push({ ...p, y: s.y, live: !!s.live, as: era.name !== team.name ? era.name : undefined, metro: era.metro });
       }
       if (!points.length) continue;
       const totals = total(points, draws);
@@ -125,16 +162,7 @@ export function compute(data: Dataset, opts: Options): Result {
       });
     }
 
-    // How spread out this league is over the span: RMS distance of franchise records from .500.
-    const leagueSd = Math.sqrt(rows.reduce((a, r) => a + (r.totals.pct - 0.5) ** 2, 0) / rows.length);
-    const title = std(rows.map((r) => r.totals.titleRate));
-    const score = (t: Totals) => {
-      const z = leagueSd > 0 ? (t.pct - 0.5) / leagueSd : 0;
-      const titleZ = title.sd > 0 ? (t.titleRate - title.mean) / title.sd : 0;
-      const blend = wRecord * z + wConsistency * t.avgZ * SEASON_Z_SCALE + wTitles * titleZ;
-      return { z, titleZ, composite: blend * (t.seasons / (t.seasons + PRIOR_SEASONS)) };
-    };
-
+    const score = scorer(rows.map((r) => r.totals), opts.weights);
     for (const r of rows) {
       Object.assign(r.stat, score(r.totals));
       // A franchise's seasons count toward the city it was playing in at the time.
@@ -164,13 +192,13 @@ export function compute(data: Dataset, opts: Options): Result {
   stats.sort((a, b) => b.composite - a.composite);
   const max = stats.length ? stats[0].composite : 1;
   const min = stats.length ? stats[stats.length - 1].composite : 0;
-  const toIndex = (c: number) => (max > min ? ((c - min) / (max - min)) * 100 : 50);
+  const toIndex = (c: number) => place(c, min, max);
   stats.forEach((s, i) => { s.rank = i + 1; s.index = toIndex(s.composite); });
 
   const groups = new Map<string, CitySpell[]>();
   for (const s of spells) {
     // A short stay can score outside the range set by whole franchises, so keep it on the scale.
-    s.index = Math.max(0, Math.min(100, toIndex(s.composite)));
+    s.index = clamp(toIndex(s.composite));
     const g = groups.get(s.metro);
     if (g) g.push(s); else groups.set(s.metro, [s]);
   }
@@ -183,7 +211,7 @@ export function compute(data: Dataset, opts: Options): Result {
     const m = data.metros[name];
     teams.sort((a, b) => Number(b.current) - Number(a.current) || b.composite - a.composite);
     return {
-      name, lat: m.lat, lon: m.lon, region: m.region, teams, composite, index: Math.max(0, Math.min(100, toIndex(composite))),
+      name, lat: m.lat, lon: m.lon, region: m.region, teams, composite, index: clamp(toIndex(composite)),
       pct: w / (w + l), titles: teams.reduce((a, s) => a + s.titles, 0),
       finalsLost: teams.reduce((a, s) => a + s.finalsLost, 0), rank: 0,
     };
@@ -197,8 +225,7 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
   const chosen = picks.map((k) => result.byKey.get(k)).filter((s): s is TeamStat => !!s);
   if (!chosen.length) return null;
   const composite = chosen.reduce((a, s) => a + s.composite, 0) / chosen.length;
-  const raw = result.max > result.min ? ((composite - result.min) / (result.max - result.min)) * 100 : 50;
-  const index = Math.max(0, Math.min(100, raw));
+  const index = clamp(place(composite, result.min, result.max));
   const w = chosen.reduce((a, s) => a + s.w, 0);
   const l = chosen.reduce((a, s) => a + s.l, 0);
 
@@ -236,14 +263,47 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
   };
 }
 
-/** The fan's index for every possible starting year, for the "what if you were born in" curve. */
+/**
+ * The fan's index for every possible starting year, for the "what if you were born in" curve.
+ * Walks the seasons once from the newest back, adding each to running totals and reading
+ * the score off as it goes. A season's weight hangs on the newest season, never on the
+ * starting year, so nothing already added has to change.
+ */
 export function curve(data: Dataset, opts: Options, picks: string[], minYear: number, maxYear: number): { y: number; index: number }[] {
+  const leagues = LEAGUES.flatMap((league) => {
+    const source = counted(data, { ...opts, from: minYear }, league);
+    return source ? [{ ...source, byYear: new Map(source.seasons.map((s) => [s.y, s])), totals: new Map<string, Totals>(), composites: new Map<string, number>(), min: Infinity, max: -Infinity }] : [];
+  });
+  const newest = Math.max(maxYear, ...leagues.map((l) => l.seasons[l.seasons.length - 1].y));
   const out: { y: number; index: number }[] = [];
-  for (let y = minYear; y <= maxYear; y++) {
-    const fan = summarize(compute(data, { ...opts, from: y }), picks);
-    if (fan) out.push({ y, index: fan.index });
+  for (let y = newest; y >= minYear; y--) {
+    for (const lg of leagues) {
+      const s = lg.byYear.get(y);
+      if (!s) continue;
+      const k = lg.weightOf(y);
+      for (const team of lg.teams) {
+        const p = line(s, team.key, lg.draws, k);
+        if (!p) continue;
+        let t = lg.totals.get(team.key);
+        if (!t) lg.totals.set(team.key, (t = new Totals(lg.draws)));
+        t.add(p);
+      }
+      const score = scorer([...lg.totals.values()], opts.weights);
+      lg.min = Infinity; lg.max = -Infinity;
+      for (const [key, t] of lg.totals) {
+        const { composite } = score(t);
+        lg.composites.set(key, composite);
+        lg.min = Math.min(lg.min, composite); lg.max = Math.max(lg.max, composite);
+      }
+    }
+    if (y > maxYear) continue;
+    const mine = picks.flatMap((key) => leagues.flatMap((l) => l.composites.get(key) ?? []));
+    if (!mine.length) continue;
+    const min = Math.min(...leagues.map((l) => l.min));
+    const max = Math.max(...leagues.map((l) => l.max));
+    out.push({ y, index: clamp(place(mine.reduce((a, c) => a + c, 0) / mine.length, min, max)) });
   }
-  return out;
+  return out.reverse();
 }
 
 export const VERDICTS: { min: number; title: string; line: string }[] = [

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import sheet from "./__fixtures__/sheet-2005.json";
-import { compute, DEFAULT_WEIGHTS, summarize } from "./engine";
-import { CORE } from "./types";
-import type { Dataset } from "./types";
+import { compute, curve, DEFAULT_WEIGHTS, summarize } from "./engine";
+import { CORE, LEAGUES } from "./types";
+import type { Dataset, Options } from "./types";
 
 const full = raw as unknown as Dataset;
 // Freeze the dataset where the sheet stopped, so later seasons never disturb the comparison.
@@ -72,5 +72,62 @@ describe("engine against the original spreadsheet", () => {
     expect(fan.index).toBeGreaterThan(30);
     expect(fan.index).toBeLessThan(60);
     expect(fan.happier + fan.sadder).toBeLessThanOrEqual(result.metros.length);
+  });
+});
+
+// Everything through the seasons that started in 2024, so new results never move these.
+const past: Dataset = {
+  ...full,
+  leagues: Object.fromEntries(LEAGUES.map((lg) => [lg, { ...full.leagues[lg]!, seasons: full.leagues[lg]!.seasons.filter((s) => s.y <= 2024) }])),
+};
+const base: Options = { from: 1903, to: 2024, includeLive: false, weights: DEFAULT_WEIGHTS, halfLife: 0 };
+
+/** The same "random" numbers on every run. */
+function seeded(seed: number) {
+  return () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+}
+
+/** A fan with one team in some of the leagues. */
+function randomFan(rnd: () => number): string[] {
+  const some = LEAGUES.filter(() => rnd() < 0.4);
+  return (some.length ? some : CORE).map((lg) => {
+    const pool = past.teams.filter((t) => t.league === lg);
+    return pool[Math.floor(rnd() * pool.length)].key;
+  });
+}
+
+describe("the birth-year curve", () => {
+  it("matches the full calculation at every year for 200 random fans", () => {
+    const rnd = seeded(7);
+    const variants: Options[] = [
+      base,
+      { ...base, halfLife: 6 },
+      { ...base, halfLife: 15, leagues: ["NBA", "MLB", "NHL", "NWSL"], excludeInactive: true },
+      { ...base, weights: { record: 10, consistency: 0, titles: 90 }, leagues: ["NFL", "MLS", "CFL", "PWHL"] },
+    ];
+    let checked = 0;
+    for (const opts of variants) {
+      const full = new Map<number, ReturnType<typeof compute>>();
+      for (let y = 1903; y <= 2024; y++) full.set(y, compute(past, { ...opts, from: y }));
+      for (let i = 0; i < 50; i++) {
+        const picks = randomFan(rnd);
+        const points = new Map(curve(past, opts, picks, 1903, 2024).map((p) => [p.y, p.index]));
+        for (const [y, result] of full) {
+          const index = summarize(result, picks)?.index;
+          const point = points.get(y);
+          if (index === undefined ? point !== undefined : point === undefined || Math.abs(point - index) > 1e-6) {
+            throw new Error(`${picks.join(".")} from ${y}: curve ${point}, card ${index}`);
+          }
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(200 * 122);
+  }, 60_000);
+
+  it("starts from the years it is asked for", () => {
+    const some = curve(past, base, ["nba-ny"], 1990, 2000);
+    expect(some.map((p) => p.y)).toEqual([1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000]);
+    expect(some[0].index).toBeCloseTo(summarize(compute(past, { ...base, from: 1990 }), ["nba-ny"])!.index, 6);
   });
 });
