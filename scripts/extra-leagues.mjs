@@ -8,7 +8,7 @@
 // champion and the runner-up. The CFL has no feed, so its file is kept by hand.
 
 import { findFinal, pickBracket } from "./finals.mjs";
-import { checkSeason, overtimeLosses, unusable } from "./rules.mjs";
+import { checkSeason, eliminated, overtimeLosses, unusable } from "./rules.mjs";
 
 export const EXTRA = {
   MLS: { label: "MLS", espn: "soccer/usa.1", draws: true },
@@ -209,7 +209,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
     if (!hit) return;
     const [champ, runnerUp] = [hit.champ, hit.runnerUp].map((id) => byFeedId.get(id)?.key);
     if (!champ) throw new Error(`the ${s.y} final was won by a club we do not know, number ${hit.champ}`);
-    Object.assign(s, { live: undefined, ot: undefined, postEnd: undefined, decided: true, champ, runnerUp });
+    Object.assign(s, { live: undefined, ot: undefined, out: undefined, postEnd: undefined, decided: true, champ, runnerUp });
   };
 
   // Seasons the reference file has but does not say who won, and anything newer than the file.
@@ -220,7 +220,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
   }
   // A newer season that has been settled is finished, so it is not read again.
   const kept = (y) => !full && prevSeasons.get(y)?.decided && seasons.push({ ...prevSeasons.get(y) });
-  // Rows are [feed id, name, wins, losses, draws, and in hockey how many of the losses came in overtime], for clubs that have played.
+  // Rows are [feed id, name, wins, losses, draws, in hockey how many of the losses came in overtime, and the playoff mark], for clubs that have played.
   const add = (y, table) => {
     if (table.length < 2) return;
     const strangers = table.filter((r) => !byFeedId.has(r[0])).length;
@@ -231,7 +231,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
     for (const p of problems) warn(`${league}: accepted although ${p}`);
     // The season still counts a club we cannot place, but nobody can pick it.
     for (const r of rows) if (!r[0]) note(league, `the ${y} table lists ${r[1]}, a club we could not place in a city`);
-    return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true, ot: overtimeLosses(rows) })) - 1];
+    return seasons[seasons.push(pack(y, rows, cfg.draws, { live: true, ot: overtimeLosses(rows), out: eliminated(rows) })) - 1];
   };
 
   if (cfg.espn) {
@@ -248,7 +248,7 @@ export async function buildExtraLeague(league, { read, full, accept, now, getJso
       for (const e of walk(d)) {
         const v = (n) => e.stats?.find((x) => x.name === n)?.value ?? 0;
         const w = v("wins"), l = v("losses"), t = v("ties");
-        if (w + l + t > 0) rows.push([String(e.team.id), clean(e.team.displayName), w, l, t]);
+        if (w + l + t > 0) rows.push([String(e.team.id), clean(e.team.displayName), w, l, t, undefined, e.stats?.find((x) => x.name === "clincher")?.displayValue]);
       }
       const s = add(y, rows);
       const dates = espnDates(d, y);

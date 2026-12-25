@@ -12,6 +12,12 @@ export function overtimeLosses(rows) {
   return known.length ? Object.fromEntries(known.map((r) => [r[0], r[5]])) : undefined;
 }
 
+/** Clubs the league says can no longer reach the playoffs (marked "e" in a seventh number's place in its row). */
+export function eliminated(rows) {
+  const out = rows.filter((r) => r[0] && r[6] === "e").map((r) => r[0]).sort();
+  return out.length ? out : undefined;
+}
+
 /** Records nobody can use, not even on purpose: a missing number, or two rows for one club. */
 export function unusable(rows, y) {
   const problems = rows.filter((r) => !r.slice(2, 5).every((n) => Number.isInteger(n) && n >= 0)).map((r) => `${y} has an impossible record for ${r[1]}`);

@@ -39,6 +39,8 @@ export interface Season {
   rows: Record<string, [number, number] | [number, number, number]>;
   /** Hockey, while the season is played: how many of each club's losses came in overtime. */
   ot?: Record<string, number>;
+  /** While the season is played: the clubs their league has ruled out of the playoffs. */
+  out?: string[];
 }
 
 export interface LeagueData {
