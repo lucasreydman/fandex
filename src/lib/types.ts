@@ -203,3 +203,11 @@ export interface FanSummary {
   bestYear: { y: number; z: number } | null;
   worstYear: { y: number; z: number } | null;
 }
+
+/** A fan's number had they been born in year y. */
+export interface BirthYear {
+  y: number;
+  index: number;
+  /** Enough finished seasons behind it to be compared with other years. */
+  settled: boolean;
+}

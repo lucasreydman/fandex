@@ -2,6 +2,7 @@
 
 import { motion } from "motion/react";
 import { useRef, useState } from "react";
+import type { BirthYear } from "@/lib/types";
 import { EASE } from "./ui";
 
 const W = 1000;
@@ -15,7 +16,7 @@ const PAD = { l: 40, r: 6, t: 16, b: 28 };
 export function Curve({
   points, current, onPick,
 }: {
-  points: { y: number; index: number }[];
+  points: BirthYear[];
   current: number | null;
   onPick: (y: number) => void;
 }) {
@@ -31,8 +32,10 @@ export function Curve({
   const at = (y: number | null) => (y == null ? undefined : byYear.get(Math.max(min, Math.min(max, y))));
   const cur = at(current);
   const hov = at(hover);
-  const best = points.reduce((a, p) => (p.index > a.index ? p : a));
-  const worst = points.reduce((a, p) => (p.index < a.index ? p : a));
+  // A birth year with next to no history behind it is never the luckiest or unluckiest.
+  const ranked = points.filter((p) => p.settled);
+  const best = ranked.length ? ranked.reduce((a, p) => (p.index > a.index ? p : a)) : null;
+  const worst = ranked.length ? ranked.reduce((a, p) => (p.index < a.index ? p : a)) : null;
 
   const yearAt = (clientX: number) => {
     const box = ref.current!.getBoundingClientRect();
@@ -49,8 +52,10 @@ export function Curve({
         <p className="num h-5 text-[13px] leading-5 text-ink-2">
           {hov ? (
             <>Born {hov.y}: {Math.round(hov.index)}</>
-          ) : (
+          ) : best && worst ? (
             <>Luckiest {best.y} ({Math.round(best.index)}) · unluckiest {worst.y} ({Math.round(worst.index)})</>
+          ) : (
+            <>Too few seasons to call a luckiest year</>
           )}
         </p>
       </div>
@@ -59,7 +64,7 @@ export function Curve({
         viewBox={`0 0 ${W} ${H}`}
         className="mt-4 block w-full cursor-crosshair touch-pan-y select-none overflow-visible"
         role="img"
-        aria-label={`Fan luck by birth year from ${min} to ${max}. Highest for ${best.y}, lowest for ${worst.y}.`}
+        aria-label={`Fan luck by birth year from ${min} to ${max}.${best && worst ? ` Highest for ${best.y}, lowest for ${worst.y}.` : ""}`}
         onPointerMove={(e) => setHover(yearAt(e.clientX))}
         onPointerLeave={() => setHover(null)}
         onClick={(e) => onPick(Math.max(min, Math.min(max, yearAt(e.clientX))))}

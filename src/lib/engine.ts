@@ -1,5 +1,5 @@
 import { LEAGUES } from "./types";
-import type { CitySpell, Dataset, FanSummary, League, MetroStat, Missing, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
+import type { BirthYear, CitySpell, Dataset, FanSummary, League, MetroStat, Missing, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
 
 export const DEFAULT_WEIGHTS: Weights = { record: 50, consistency: 30, titles: 20 };
 
@@ -11,6 +11,9 @@ const SEASON_Z_SCALE = 1.6;
 // toward average by n / (n + PRIOR_SEASONS). Nine seasons keep 69% of their
 // score, thirty keep 88%. It stops a young expansion team outranking decades of work.
 const PRIOR_SEASONS = 4;
+
+/** With fewer years than this behind it, a number is one title away from being a different number. */
+export const EARLY_YEARS = 10;
 
 /** Leagues whose seasons start in autumn and end in spring. */
 const SPLIT: League[] = ["NBA", "NHL", "PWHL"];
@@ -321,14 +324,19 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
  * Walks the seasons once from the newest back, adding each to running totals and reading
  * the score off as it goes. A season's weight hangs on the newest season, never on the
  * starting year, so nothing already added has to change.
+ *
+ * A year is settled once most of the teams have EARLY_YEARS finished seasons behind them.
+ * Only settled years are fit to be called the luckiest or unluckiest. A club that has never
+ * played that many has no say.
  */
-export function curve(data: Dataset, opts: Options, picks: string[], minYear: number, maxYear: number): { y: number; index: number }[] {
+export function curve(data: Dataset, opts: Options, picks: string[], minYear: number, maxYear: number): BirthYear[] {
   const leagues = LEAGUES.flatMap((league) => {
     const source = counted(data, { ...opts, from: minYear }, league);
-    return source ? [{ ...source, byYear: new Map(source.seasons.map((s) => [s.y, s])), totals: new Map<string, Totals>(), composites: new Map<string, number>(), min: Infinity, max: -Infinity }] : [];
+    return source ? [{ ...source, byYear: new Map(source.seasons.map((s) => [s.y, s])), totals: new Map<string, Totals>(), composites: new Map<string, number>(), finished: new Map<string, number>(), min: Infinity, max: -Infinity }] : [];
   });
   const newest = Math.max(maxYear, ...leagues.map((l) => l.seasons[l.seasons.length - 1].y));
-  const out: { y: number; index: number }[] = [];
+  const tested = () => picks.filter((key) => leagues.some((l) => (l.finished.get(key) ?? 0) >= EARLY_YEARS)).length;
+  const out: { y: number; index: number; tested: number }[] = [];
   for (let y = newest; y >= minYear; y--) {
     for (const lg of leagues) {
       const s = lg.byYear.get(y);
@@ -340,6 +348,7 @@ export function curve(data: Dataset, opts: Options, picks: string[], minYear: nu
         let t = lg.totals.get(team.key);
         if (!t) lg.totals.set(team.key, (t = new Totals(lg.draws)));
         t.add(p);
+        if (!s.live) lg.finished.set(team.key, (lg.finished.get(team.key) ?? 0) + 1);
       }
       const score = scorer([...lg.totals.values()], opts.weights);
       lg.min = Infinity; lg.max = -Infinity;
@@ -354,9 +363,11 @@ export function curve(data: Dataset, opts: Options, picks: string[], minYear: nu
     if (!mine.length) continue;
     const min = Math.min(...leagues.map((l) => l.min));
     const max = Math.max(...leagues.map((l) => l.max));
-    out.push({ y, index: clamp(place(mine.reduce((a, c) => a + c, 0) / mine.length, min, max)) });
+    out.push({ y, index: clamp(place(mine.reduce((a, c) => a + c, 0) / mine.length, min, max)), tested: tested() });
   }
-  return out.reverse();
+  // Only the whole walk shows which teams ever get there.
+  const ever = tested();
+  return out.reverse().map((p) => ({ y: p.y, index: p.index, settled: p.tested > ever / 2 }));
 }
 
 export const VERDICTS: { min: number; title: string; line: string }[] = [

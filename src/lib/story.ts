@@ -1,4 +1,4 @@
-import { average, endYear, seasonLabel, verdict } from "./engine";
+import { EARLY_YEARS, average, endYear, seasonLabel, verdict } from "./engine";
 import { LEAGUES } from "./types";
 import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
 
@@ -6,9 +6,6 @@ import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./type
  * The sentences on the card. Team names take singular and plural verbs ("the Heat",
  * "the Jets", "Toronto FC"), so sentences keep to the past tense, where both read the same.
  */
-
-/** A fan with fewer years than this has a number one title could still move a lot. */
-const EARLY_YEARS = 10;
 
 /** Teams closer than this on the 0 to 100 scale count as equally lucky. */
 const CLOSE = 8;

@@ -130,6 +130,20 @@ describe("the birth-year curve", () => {
     expect(some.map((p) => p.y)).toEqual([1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000]);
     expect(some[0].index).toBeCloseTo(summarize(compute(past, { ...base, from: 1990 }), ["nba-ny"])!.index, 6);
   });
+
+  it("settles a year only when most of the teams have ten finished seasons behind it", () => {
+    const last = (picks: string[], opts = base) => curve(past, opts, picks, 1903, 2024).filter((p) => p.settled).at(-1)?.y;
+    const seasons = (key: string, from: number) => compute(past, { ...base, from }).byKey.get(key)?.seasons ?? 0;
+    const newYork = ["nfl-nyj", "nba-ny", "mlb-nyy", "nhl-nyr"];
+    const y = last(newYork)!;
+    expect(newYork.filter((k) => seasons(k, y) >= 10).length).toBeGreaterThan(2);
+    expect(newYork.filter((k) => seasons(k, y + 1) >= 10).length).toBeLessThanOrEqual(2);
+    // A club too young to have ten seasons decides nothing, for others or alone.
+    expect(last(["nhl-sea"])).toBeUndefined();
+    expect(last(["mlb-nyy", "nhl-sea"])).toBe(last(["mlb-nyy"]));
+    // A season still being played is not a finished one.
+    expect(last(newYork, { ...base, includeLive: true })).toBe(y);
+  });
 });
 
 describe("the fan's totals", () => {
