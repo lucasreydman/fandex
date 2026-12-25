@@ -34,6 +34,7 @@ export function Curve({
   const hov = at(hover);
   // A birth year with next to no history behind it is never the luckiest or unluckiest.
   const ranked = points.filter((p) => p.settled);
+  const until = ranked.at(-1)?.y;
   const best = ranked.length ? ranked.reduce((a, p) => (p.index > a.index ? p : a)) : null;
   const worst = ranked.length ? ranked.reduce((a, p) => (p.index < a.index ? p : a)) : null;
 
@@ -98,7 +99,7 @@ export function Curve({
           </motion.g>
         )}
       </svg>
-      <p className="mt-2 text-[13px] leading-5 text-ink-3">Same teams, different birthday. Click a year to move there</p>
+      <p className="mt-2 text-[13px] leading-5 text-ink-3">Same teams, different birthday. Click a year to move there{until && until < max ? `. Years after ${until} are too recent to call` : ""}</p>
     </section>
   );
 }
