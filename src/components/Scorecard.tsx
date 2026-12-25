@@ -4,7 +4,8 @@ import NumberFlow from "@number-flow/react";
 import { Check, Link2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { seasonLabel, verdict } from "@/lib/engine";
+import { verdict } from "@/lib/engine";
+import { earlyDays, leftOut, story, teamLine, titleShare, verdictLine } from "@/lib/story";
 import type { FanSummary, Result } from "@/lib/types";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
@@ -117,21 +118,32 @@ function CityScale({ result, fan }: { result: Result; fan: FanSummary }) {
   );
 }
 
-function Stat({ label, value, note, children }: { label: string; value?: number; note?: string; children?: React.ReactNode }) {
+function Stat({ label, value, lead, note, children }: { label: string; value?: number; lead?: string | null; note: string; children?: React.ReactNode }) {
   return (
     <div className="min-w-0 py-4">
       <div className="text-[13px] leading-5 text-ink-2">{label}</div>
       <div className="display mt-2 flex h-10 items-center gap-2 text-[36px] text-ink">
         {children ?? <NumberFlow value={value ?? 0} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />}
       </div>
-      {note && <div className="mt-2 text-[12px] leading-4 text-ink-3">{note}</div>}
+      {lead && <div className="mt-2 text-[15px] leading-5 text-ink">{lead}</div>}
+      <div className={lead ? "mt-0.5 text-[12px] leading-4 text-ink-3" : "mt-2 text-[12px] leading-4 text-ink-3"}>{note}</div>
     </div>
   );
 }
 
-export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanSummary; eraLabel: string }) {
+export function Scorecard({ result, fan, eraLabel, born }: {
+  result: Result;
+  fan: FanSummary;
+  eraLabel: string;
+  /** The birth year, when the years were chosen that way. */
+  born: number | null;
+}) {
   const [copied, setCopied] = useState(false);
   const v = verdict(fan.index);
+  const titles = titleShare(fan);
+  const lines = story(result, fan, born);
+  const early = earlyDays(result, born !== null);
+  const uncounted = leftOut(fan.skipped, fan.picks.map((s) => s.team));
   const { first, last } = useMemo(() => {
     let a = Infinity, b = -Infinity;
     for (const s of fan.picks) for (const p of s.series) { a = Math.min(a, p.y); b = Math.max(b, p.y); }
@@ -162,23 +174,30 @@ export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanS
               <span className="display text-[28px] text-ink-3">/ 100</span>
             </div>
             <h2 className="mt-4 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{v.line}</p>
+            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{early ?? verdictLine(fan)}</p>
           </div>
           <CityScale result={result} fan={fan} />
         </div>
+        <div className="mt-8 grid gap-x-12 gap-y-3 text-pretty text-[17px] leading-6 text-ink lg:grid-cols-3">
+          {lines.map((l) => <p key={l}>{l}</p>)}
+        </div>
+        {uncounted.length > 0 && (
+          <div className="mt-6 grid gap-1 text-[13px] leading-5 text-ink-2">
+            {uncounted.map((l) => <p key={l}>{l}</p>)}
+          </div>
+        )}
       </div>
 
-      <div className="grid grid-cols-2 gap-x-6 border-t border-line px-6 sm:grid-cols-3 md:px-8 lg:grid-cols-5">
-        <Stat label="Titles" note={fan.titles ? `One every ${(fan.seasons / fan.titles).toFixed(fan.seasons / fan.titles >= 10 ? 0 : 1)} team seasons` : `None in ${fan.seasons} team seasons`}>
-          <NumberFlow value={fan.titles} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />
-          {fan.titles > 0 && <Pennant size={18} className="text-accent" />}
-        </Stat>
-        <Stat label="Finals lost" value={fan.finalsLost} note="Reached the final and lost it" />
-        <Stat label="Great seasons" value={fan.elite} note="About the top sixth of the league" />
-        <Stat label="Awful seasons" value={fan.dud} note="About the bottom sixth" />
-        <Stat label="Win rate" note={`${fan.picks.reduce((a, s) => a + s.w, 0).toLocaleString("en-US")} wins`}>
-          <span>{pct(fan.pct)}</span>
-        </Stat>
+      <div className="grid grid-cols-3 gap-x-6 border-t border-line px-6 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] md:px-8">
+        <div className="col-span-3 md:col-span-1">
+          <Stat label="Titles" lead={titles.share} note={titles.average}>
+            <NumberFlow value={fan.titles} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />
+            {fan.titles > 0 && <Pennant size={18} className="text-accent" />}
+          </Stat>
+        </div>
+        <Stat label="Finals lost" value={fan.finalsLost} note="Runners-up" />
+        <Stat label="Great seasons" value={fan.elite} note="Best 1 in 6" />
+        <Stat label="Awful seasons" value={fan.dud} note="Worst 1 in 6" />
       </div>
 
       <div className="border-t border-line p-6 md:p-8">
@@ -188,13 +207,14 @@ export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanS
         </div>
         <ul className="mt-4 grid gap-4">
           {fan.picks.map((s) => (
-            <li key={s.team.key} className="grid items-center gap-x-6 gap-y-1 md:grid-cols-[240px_minmax(0,1fr)]">
+            <li key={s.team.key} className="grid items-center gap-x-6 gap-y-1 md:grid-cols-[300px_minmax(0,1fr)]">
               <div className="flex min-w-0 items-center gap-3">
                 <Logo team={s.team} size={36} />
                 <div className="min-w-0">
                   <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
+                  {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{teamLine(s, born)}</div>}
                   <div className="num text-[12px] leading-4 text-ink-3">
-                    #{s.rank} · {record(s.w, s.l, s.t)} · {pct(s.pct)}
+                    Luck {Math.round(s.index)} · {record(s.w, s.l, s.t)} · {pct(s.pct)}
                   </div>
                 </div>
               </div>
@@ -202,22 +222,7 @@ export function Scorecard({ result, fan, eraLabel }: { result: Result; fan: FanS
             </li>
           ))}
         </ul>
-        {(fan.bestYear || fan.worstYear) && fan.picks.length > 0 && (
-          <p className="mt-4 text-[13px] leading-5 text-ink-2">
-            {fan.bestYear && (
-              <>Best year to be you: <span className="num text-ink">{yearLabel(fan, fan.bestYear.y)}</span>. </>
-            )}
-            {fan.worstYear && fan.worstYear.y !== fan.bestYear?.y && (
-              <>Worst: <span className="num text-ink">{yearLabel(fan, fan.worstYear.y)}</span></>
-            )}
-          </p>
-        )}
       </div>
     </section>
   );
-}
-
-function yearLabel(fan: FanSummary, y: number): string {
-  // With one team, use that league's season naming; across leagues a plain year is clearer.
-  return fan.picks.length === 1 ? seasonLabel(fan.picks[0].team.league, y) : String(y);
 }

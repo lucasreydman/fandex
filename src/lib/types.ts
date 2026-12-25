@@ -101,17 +101,24 @@ export interface TeamStat {
   l: number;
   t: number;
   pct: number;
+  /** The two halves of pct, for adding teams together: wins, with a soccer draw as half, and the games that count. */
+  won: number;
+  played: number;
   z: number;
   avgZ: number;
   elite: number;
   dud: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   titleZ: number;
   composite: number;
   index: number;
   rank: number;
   leagueRank: number;
+  /** The season of its latest title on record, inside the span or not. afl marks an AFL title of 1960-65. */
+  lastTitle: { y: number; afl?: boolean } | null;
   series: SeasonPoint[];
 }
 
@@ -128,6 +135,8 @@ export interface CitySpell {
   w: number;
   l: number;
   pct: number;
+  won: number;
+  played: number;
   titles: number;
   finalsLost: number;
   composite: number;
@@ -150,9 +159,23 @@ export interface MetroStat {
   rank: number;
 }
 
+/**
+ * A franchise with no season that counts, and why: its league or inactive clubs are
+ * switched off, its first season is still being played, it started later or folded
+ * earlier than the years chosen, or it sat them out.
+ */
+export interface Missing {
+  team: Team;
+  why: "league" | "inactive" | "playing" | "later" | "folded" | "away";
+  /** The season being played, the first one or the last one. */
+  y?: number;
+}
+
 export interface Result {
   teams: TeamStat[];
   byKey: Map<string, TeamStat>;
+  /** Every franchise that is not in teams. */
+  missing: Map<string, Missing>;
   metros: MetroStat[];
   min: number;
   max: number;
@@ -161,9 +184,13 @@ export interface Result {
 
 export interface FanSummary {
   picks: TeamStat[];
+  /** Teams the fan picked that are not part of the number. */
+  skipped: Missing[];
   composite: number;
   index: number;
   titles: number;
+  /** Titles an average club would have won in the same seasons. */
+  due: number;
   finalsLost: number;
   elite: number;
   dud: number;
@@ -172,6 +199,15 @@ export interface FanSummary {
   happier: number;
   sadder: number;
   twin: MetroStat | null;
+  /** Filed under the year the season ended: 1995-96 is 1996. */
   bestYear: { y: number; z: number } | null;
   worstYear: { y: number; z: number } | null;
+}
+
+/** A fan's number had they been born in year y. */
+export interface BirthYear {
+  y: number;
+  index: number;
+  /** Enough finished seasons behind it to be compared with other years. */
+  settled: boolean;
 }
