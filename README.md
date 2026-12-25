@@ -15,11 +15,14 @@ pnpm lint && pnpm typecheck
 
 ## How the score works
 
-- **Win rate** is wins / (wins + losses), regular season only. Ties are left out; NHL overtime losses count as losses.
-- **Record** is that win rate measured from .500 in units of how spread out the league is, so baseball's tight records and football's wide ones are comparable.
-- **Typical season** averages each season's standing against that year's league.
-- **Championships** counts titles above what an average club would have won (1 in n each year), so a Cup in a six-team league is worth less than one in a 32-team league.
-- The three are blended (50 / 30 / 20 by default, adjustable in the Scoring panel), short histories are pulled toward average, and the result is put on a 0 to 100 line where the best franchise in the span is 100 and the worst is 0.
+Each team gets a **team score**, on a line from the worst franchise in the span (0) to the best (100):
+
+- **Record** (50%): win rate, measured from .500 in units of how spread out the league is, so baseball's tight records and football's wide ones compare. Regular season only; ties are left out and NHL overtime losses are losses.
+- **Typical season** (30%): the average season's standing against that year's league.
+- **Championships** (20%): titles above what an average club would have won, 1 in n each year.
+- Short histories are pulled toward average. The shares can be changed in the Scoring panel.
+
+A fan gets a different number: **the share of fans who had it worse**. "Luckier than 82% of fans" compares your teams' scores, added up, with every way to follow one current team in each of the same leagues over the same years. It is counted exactly, not sampled: ties are half, and it shows 1 to 99. An average fan lands near 50 whatever the years and leagues, and the verdicts are fixed shares of fans, with the middle fifth average. The birth-year chart, the "without the Jets" line and the city marks on the card all use this number and carry a % sign. Team and city scores never do.
 
 All of it lives in `src/lib/engine.ts`. The sentences on the card (who carried you, the last title, the year that stood out, titles you were due) are written in `src/lib/story.ts`.
 

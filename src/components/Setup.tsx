@@ -46,7 +46,7 @@ export function Setup({
 
   return (
     <section aria-label="Your years and teams" className={full ? "pb-12 pt-12 lg:pt-16" : "pb-6 pt-6 sm:pt-8"}>
-      <h1 className={clsx("display text-ink", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>Every season, one scale</h1>
+      <h1 className={clsx("display text-ink", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>{full ? "Every season, one scale" : "How lucky a fan you’ve been"}</h1>
       {full ? (
         <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">{intro}</p>
       ) : (

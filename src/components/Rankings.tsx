@@ -27,7 +27,7 @@ const COLS: { key: SortKey; label: string; title: string; hide?: string; get: (s
   { key: "pct", label: "Win rate", title: "Wins divided by wins plus losses. A soccer draw counts as half a win; other ties are left out", get: (s) => s.pct },
   { key: "titles", label: "Titles", title: "Championships won", get: (s) => s.titles },
   { key: "finalsLost", label: "Lost final", title: "Finals reached and lost", hide: "max-md:hidden", get: (s) => s.finalsLost },
-  { key: "rank", label: "Luck", title: "The overall score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
+  { key: "rank", label: "Score", title: "Team score. 100 is the best franchise in these years, 0 the worst", get: (s) => -s.rank },
 ];
 
 const GRID = "grid grid-cols-[20px_minmax(0,1fr)_44px_40px_44px] md:grid-cols-[40px_minmax(0,1fr)_72px_64px_80px_128px] lg:grid-cols-[40px_minmax(0,1fr)_64px_88px_72px_96px_200px] items-center gap-x-2 md:gap-x-3";
@@ -103,7 +103,7 @@ export function Rankings({
                     onClick={() => setSort({ key: c.key, dir: active ? (sort.dir === -1 ? 1 : -1) : -1 })}
                     className={clsx(
                       "flex h-10 w-full items-center justify-end gap-1 whitespace-nowrap transition-colors duration-150 hover:text-ink",
-                      // The luck figure sits left of the row chevron, so its header stops there too.
+                      // The score sits left of the row chevron, so its header stops there too.
                       c.key === "rank" && "md:pr-[22px]",
                       active && "text-ink",
                     )}

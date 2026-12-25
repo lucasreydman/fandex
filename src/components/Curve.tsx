@@ -9,7 +9,7 @@ import type { BirthYear } from "@/lib/types";
 import { EASE } from "./ui";
 
 const H = 220;
-const PAD = { l: 32, r: 8, t: 12, b: 28 };
+const PAD = { l: 42, r: 8, t: 12, b: 28 };
 /** The second birthday starts a generation before yours. */
 const GENERATION = 30;
 
@@ -76,7 +76,9 @@ export function Curve({
   // A birth year with next to no history behind it is never the luckiest or unluckiest.
   const ranked = points.filter((p) => p.settled);
   const until = ranked.at(-1)?.y ?? max;
-  const best = ranked.length ? ranked.reduce((a, p) => (p.index > a.index ? p : a)) : null;
+  // When your own year is as good as any, it is the one to name.
+  const top = ranked.length ? ranked.reduce((a, p) => (p.index > a.index ? p : a)) : null;
+  const best = top && you?.settled && Math.round(you.index) === Math.round(top.index) ? you : top;
   const worst = ranked.length ? ranked.reduce((a, p) => (p.index < a.index ? p : a)) : null;
   const titles = (y: number) => titleYears.filter((t) => t >= y).length;
 
@@ -114,7 +116,7 @@ export function Curve({
           {[0, 50, 100].map((v) => (
             <g key={v}>
               <line x1={PAD.l} x2={width - PAD.r} y1={yy(v)} y2={yy(v)} stroke="var(--line)" strokeDasharray={v === 50 ? "0" : "2 4"} />
-              <text x={0} y={yy(v) + 4} className="num" fontSize="12" fill="var(--text-3)">{v}</text>
+              <text x={0} y={yy(v) + 4} className="num" fontSize="12" fill="var(--text-3)">{v}%</text>
             </g>
           ))}
           {ticks.map((y) => (
@@ -142,7 +144,7 @@ export function Curve({
         </svg>
       </div>
       <p className="num mt-2 min-h-10 text-[13px] leading-5 md:min-h-5 text-ink-2">
-        {hov ? <>Born {hov.y}: {Math.round(hov.index)}</> : !worst ? <>Too few seasons to call a luckiest year</> : <>Unluckiest year to be born: {worst.y} ({Math.round(worst.index)}){until < max && `. Years after ${until} are too short to call`}</>}
+        {hov ? <>Born {hov.y}: luckier than {Math.round(hov.index)}% of fans</> : !worst ? <>Too few seasons to call a luckiest year</> : <>Unluckiest year to be born: {worst.y} ({Math.round(worst.index)}%){until < max && `. Years after ${until} are too short to call`}</>}
       </p>
     </section>
   );
@@ -159,7 +161,7 @@ function Row({ mark, label, score, titles, children }: { mark: keyof typeof MARK
         <div className="mt-1 flex h-9 items-center">{children}</div>
       </div>
       <div className="flex items-baseline gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-1">
-        <span className="display text-[44px] text-ink">{Math.round(score)}</span>
+        <span className="display text-[44px] text-ink">{Math.round(score)}<span className="text-[24px] text-ink-3">%</span></span>
         <span className="text-[13px] leading-5 text-ink-2">{titles === 0 ? "No titles seen" : `${titles} ${titles === 1 ? "title" : "titles"} seen`}</span>
       </div>
     </div>

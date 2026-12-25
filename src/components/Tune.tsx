@@ -156,19 +156,16 @@ export function Tune({
           <h3 className="mt-8 text-[13px] text-ink-2">How the number is made</h3>
           <div className="mt-3 grid gap-3 text-[13px] leading-5 text-ink-2">
             <p>
-              Win rate is wins divided by wins plus losses, regular season only. Overtime and shootout losses in hockey count as losses. A soccer draw counts as half a win; the rare tie elsewhere is left out.
+              Every team gets a team score from the three parts above. The best franchise in the years you chose is 100 and the worst is 0. A city’s score comes from the seasons played there, so Seattle keeps the Sonics’ years.
             </p>
             <p>
-              Baseball records bunch up near .500 and football records spread wide, so each record is measured against how spread out its own league is. A .560 baseball team and a .620 basketball team come out about equally dominant. That is what lets nine leagues share one scale.
+              Your own number is different: it is how many fans had it worse than you. We add up your teams and compare them with every other way to follow one current team in each of the same leagues, over the same years. An average fan gets about 50%. A tie counts as half, and the number runs from 1% to 99%.
             </p>
             <p>
-              The three parts above are blended into one score. The best franchise in the years you chose is 100 and the worst is 0. Your number is the average of your teams on that line.
+              Records are measured against how spread out each league is, so a .560 baseball team counts about the same as a .620 basketball team. Short histories are pulled toward average.
             </p>
             <p>
-              A city is scored on the seasons actually played there, weighted by how long each team stayed. Seattle keeps the Sonics’ years and Montreal the Expos’.
-            </p>
-            <p>
-              Short histories are pulled toward average, since nine seasons prove less than thirty. That keeps a young expansion team from outranking decades of winning.
+              Only the regular season counts toward win rate. Hockey’s overtime losses are losses, a soccer draw is half a win and other ties are left out.
             </p>
             <p>
               Franchise history follows each league’s official record through moves and renames. The Sonics’ seasons belong to the Thunder, the 1988 to 2002 Hornets to today’s Hornets, and the first Winnipeg Jets to the Coyotes, who remain as an inactive franchise while Utah starts fresh in 2024. Rival leagues that later merged in, such as the ABA and WHA, are not counted; the AFL of the 1960s is.

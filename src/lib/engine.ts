@@ -1,5 +1,5 @@
 import { LEAGUES } from "./types";
-import type { BirthYear, CitySpell, Dataset, FanSummary, League, MetroStat, Missing, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
+import type { BirthYear, CityLuck, CitySpell, Dataset, FanSummary, League, MetroStat, Missing, Options, Result, Season, SeasonPoint, Team, TeamStat, Weights } from "./types";
 
 export const DEFAULT_WEIGHTS: Weights = { record: 50, consistency: 30, titles: 20 };
 
@@ -275,16 +275,91 @@ export function skipped(result: Result, picks: string[]): Missing[] {
   return picks.flatMap((k) => result.missing.get(k) ?? []);
 }
 
-/** The number for a set of teams: their average, between the worst franchise and the best. */
-export function average(result: Result, teams: TeamStat[]): number {
-  return clamp(place(teams.reduce((a, s) => a + s.composite, 0) / teams.length, result.min, result.max));
+/** How finely scores are sorted when they are added up across leagues. */
+const STEP = 0.005;
+
+/** How many ways there are to reach each total, taking one score from each pool. */
+function totals(pools: number[][]): { low: number; ways: Float64Array } {
+  let low = 0;
+  let ways = new Float64Array([1]);
+  for (const pool of pools) {
+    const steps = pool.map((c) => Math.round(c / STEP));
+    const min = Math.min(...steps);
+    const next = new Float64Array(ways.length + Math.max(...steps) - min);
+    for (let i = 0; i < ways.length; i++) {
+      const n = ways[i];
+      if (n) for (const v of steps) next[i + v - min] += n;
+    }
+    low += min;
+    ways = next;
+  }
+  return { low, ways };
+}
+
+/**
+ * The share of fans who had it worse, 1 to 99: everyone who could follow one team from each
+ * pool, any team as likely as the next, with equals counted as half. Exact, not sampled.
+ */
+function luck(mine: number[], pools: number[][]): number {
+  let worse = 0;
+  if (pools.length === 1) {
+    // Equal scores can differ in the last digit, depending on the order their seasons were added.
+    for (const c of pools[0]) worse += Math.abs(c - mine[0]) < 1e-9 ? 0.5 : c < mine[0] ? 1 : 0;
+  } else {
+    // Half the leagues against the other half, which is far quicker than adding them all up.
+    const half = pools.length >> 1;
+    const a = totals(pools.slice(0, half));
+    const b = totals(pools.slice(half));
+    const target = mine.reduce((sum, c) => sum + Math.round(c / STEP), 0) - a.low - b.low;
+    let below = 0;
+    let seen = 0;
+    for (let i = a.ways.length - 1; i >= 0; i--) {
+      // Everything in b that leaves the pair under the target, then the ones that meet it.
+      const meets = target - i;
+      while (seen < meets && seen < b.ways.length) below += b.ways[seen++];
+      worse += a.ways[i] * (below + (meets >= 0 && meets < b.ways.length ? b.ways[meets] / 2 : 0));
+    }
+  }
+  return Math.max(1, Math.min(99, (worse / pools.reduce((n, p) => n * p.length, 1)) * 100));
+}
+
+/** The teams a league's fans can follow: the ones playing today. */
+export function rivals(result: Result, league: League): TeamStat[] {
+  const all = result.teams.filter((s) => s.team.league === league);
+  const current = all.filter((s) => !s.team.inactive);
+  return current.length ? current : all;
+}
+
+/** The number for a set of teams, one per league: the share of fans of the same leagues who had it worse. */
+export function fanLuck(result: Result, teams: TeamStat[]): number {
+  return luck(teams.map((s) => s.composite), teams.map((s) => rivals(result, s.team.league).map((r) => r.composite)));
+}
+
+/**
+ * The number a fan of each city's own teams would have, in the leagues this fan follows.
+ * Where a city has two teams in a league, it is halfway between them.
+ */
+export function cityLuck(result: Result, leagues: League[]): CityLuck[] {
+  const pools = new Map(leagues.map((l) => [l, rivals(result, l)]));
+  const cities = new Map<string, TeamStat[]>();
+  for (const l of leagues) for (const s of pools.get(l)!) {
+    if (s.team.inactive) continue;
+    const g = cities.get(s.team.metro);
+    if (g) g.push(s); else cities.set(s.team.metro, [s]);
+  }
+  return [...cities].map(([name, teams]) => {
+    const own = leagues.filter((l) => teams.some((s) => s.team.league === l));
+    const mine = own.map((l) => {
+      const here = teams.filter((s) => s.team.league === l);
+      return here.reduce((a, s) => a + s.composite, 0) / here.length;
+    });
+    return { name, teams, index: luck(mine, own.map((l) => pools.get(l)!.map((s) => s.composite))) };
+  }).sort((a, b) => b.index - a.index);
 }
 
 export function summarize(result: Result, picks: string[]): FanSummary | null {
   const chosen = picks.map((k) => result.byKey.get(k)).filter((s): s is TeamStat => !!s);
   if (!chosen.length) return null;
-  const composite = chosen.reduce((a, s) => a + s.composite, 0) / chosen.length;
-  const index = average(result, chosen);
 
   // The year your teams were collectively at their best and worst. A team that did not play
   // counts as an average one, so a lone hot team doesn't win and a young club rules nothing out.
@@ -301,11 +376,8 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
     if (!worstYear || z < worstYear.z) worstYear = { y, z };
   }
 
-  let twin: FanSummary["twin"] = null;
-  for (const m of result.metros) if (!twin || Math.abs(m.index - index) < Math.abs(twin.index - index)) twin = m;
-
   return {
-    picks: chosen, skipped: skipped(result, picks), composite, index,
+    picks: chosen, skipped: skipped(result, picks), index: fanLuck(result, chosen),
     titles: chosen.reduce((a, s) => a + s.titles, 0),
     due: chosen.reduce((a, s) => a + s.due, 0),
     finalsLost: chosen.reduce((a, s) => a + s.finalsLost, 0),
@@ -313,14 +385,12 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
     dud: chosen.reduce((a, s) => a + s.dud, 0),
     seasons: chosen.reduce((a, s) => a + s.seasons, 0),
     pct: winRate(chosen),
-    happier: result.metros.filter((m) => Math.round(m.index) > Math.round(index)).length,
-    sadder: result.metros.filter((m) => Math.round(m.index) < Math.round(index)).length,
-    twin, bestYear, worstYear,
+    bestYear, worstYear,
   };
 }
 
 /**
- * The fan's index for every possible starting year, for the "what if you were born in" curve.
+ * The fan's number for every possible starting year, for the "what if you were born in" curve.
  * Walks the seasons once from the newest back, adding each to running totals and reading
  * the score off as it goes. A season's weight hangs on the newest season, never on the
  * starting year, so nothing already added has to change.
@@ -329,13 +399,24 @@ export function summarize(result: Result, picks: string[]): FanSummary | null {
  * Only settled years are fit to be called the luckiest or unluckiest. A club that has never
  * played that many has no say.
  */
-export function curve(data: Dataset, opts: Options, picks: string[], minYear: number, maxYear: number): BirthYear[] {
-  const leagues = LEAGUES.flatMap((league) => {
-    const source = counted(data, { ...opts, from: minYear }, league);
-    return source ? [{ ...source, byYear: new Map(source.seasons.map((s) => [s.y, s])), totals: new Map<string, Totals>(), composites: new Map<string, number>(), finished: new Map<string, number>(), min: Infinity, max: -Infinity }] : [];
+export function curve(...args: Parameters<typeof curveSteps>): BirthYear[] {
+  const steps = curveSteps(...args);
+  for (;;) {
+    const { done, value } = steps.next();
+    if (done) return value;
+  }
+}
+
+/** The same, stopping after every year, so that a page can draw and answer taps in between. */
+export function* curveSteps(data: Dataset, opts: Options, picks: string[], minYear: number, maxYear: number): Generator<void, BirthYear[]> {
+  const chosen = data.teams.filter((t) => picks.includes(t.key));
+  // Only the leagues this fan follows have a say.
+  const leagues = chosen.flatMap((own) => {
+    const source = counted(data, { ...opts, from: minYear }, own.league);
+    return source ? [{ ...source, own, byYear: new Map(source.seasons.map((s) => [s.y, s])), totals: new Map<string, Totals>(), composites: new Map<string, number>(), pool: [] as number[], finished: 0 }] : [];
   });
   const newest = Math.max(maxYear, ...leagues.map((l) => l.seasons[l.seasons.length - 1].y));
-  const tested = () => picks.filter((key) => leagues.some((l) => (l.finished.get(key) ?? 0) >= EARLY_YEARS)).length;
+  const tested = () => leagues.filter((l) => l.finished >= EARLY_YEARS).length;
   const out: { y: number; index: number; tested: number }[] = [];
   for (let y = newest; y >= minYear; y--) {
     for (const lg of leagues) {
@@ -348,35 +429,32 @@ export function curve(data: Dataset, opts: Options, picks: string[], minYear: nu
         let t = lg.totals.get(team.key);
         if (!t) lg.totals.set(team.key, (t = new Totals(lg.draws)));
         t.add(p);
-        if (!s.live) lg.finished.set(team.key, (lg.finished.get(team.key) ?? 0) + 1);
+        if (!s.live && team === lg.own) lg.finished++;
       }
       const score = scorer([...lg.totals.values()], opts.weights);
-      lg.min = Infinity; lg.max = -Infinity;
-      for (const [key, t] of lg.totals) {
-        const { composite } = score(t);
-        lg.composites.set(key, composite);
-        lg.min = Math.min(lg.min, composite); lg.max = Math.max(lg.max, composite);
-      }
+      for (const [key, t] of lg.totals) lg.composites.set(key, score(t).composite);
+      const current = lg.teams.filter((t) => !t.inactive && lg.composites.has(t.key));
+      lg.pool = current.length ? current.map((t) => lg.composites.get(t.key)!) : [...lg.composites.values()];
     }
     if (y > maxYear) continue;
-    const mine = picks.flatMap((key) => leagues.flatMap((l) => l.composites.get(key) ?? []));
-    if (!mine.length) continue;
-    const min = Math.min(...leagues.map((l) => l.min));
-    const max = Math.max(...leagues.map((l) => l.max));
-    out.push({ y, index: clamp(place(mine.reduce((a, c) => a + c, 0) / mine.length, min, max)), tested: tested() });
+    const playing = leagues.filter((l) => l.composites.has(l.own.key));
+    if (!playing.length) continue;
+    out.push({ y, index: luck(playing.map((l) => l.composites.get(l.own.key)!), playing.map((l) => l.pool)), tested: tested() });
+    yield;
   }
   // Only the whole walk shows which teams ever get there.
   const ever = tested();
   return out.reverse().map((p) => ({ y: p.y, index: p.index, settled: p.tested > ever / 2 }));
 }
 
+/** Fixed shares of fans, the same above the middle as below it: the middle fifth is average. */
 export const VERDICTS: { min: number; title: string; line: string }[] = [
-  { min: 85, title: "Spoiled rotten", line: "You have never known real suffering" },
-  { min: 70, title: "Charmed life", line: "Multiple parades, few lost decades" },
-  { min: 55, title: "Pretty good", line: "More good years than bad" },
-  { min: 45, title: "Perfectly average", line: "The median fan experience, give or take a wild card exit" },
-  { min: 30, title: "Rough", line: "You know the lottery odds by heart" },
-  { min: 15, title: "Suffering", line: "Hope is a renewable resource, apparently" },
+  { min: 95, title: "Spoiled rotten", line: "You have never known real suffering" },
+  { min: 80, title: "Charmed life", line: "Multiple parades, and the years between were good too" },
+  { min: 61, title: "Pretty good", line: "More good years than bad" },
+  { min: 40, title: "Perfectly average", line: "The median fan experience, give or take a wild card exit" },
+  { min: 21, title: "Rough", line: "You know the lottery odds by heart" },
+  { min: 6, title: "Suffering", line: "Hope is a renewable resource, apparently" },
   { min: -Infinity, title: "Condolences", line: "Please seek support" },
 ];
 

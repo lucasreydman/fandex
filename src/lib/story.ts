@@ -1,5 +1,4 @@
-import { EARLY_YEARS, average, endYear, seasonLabel, verdict } from "./engine";
-import { LEAGUES } from "./types";
+import { EARLY_YEARS, endYear, fanLuck, rivals, seasonLabel, verdict } from "./engine";
 import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./types";
 
 /**
@@ -7,7 +6,7 @@ import type { FanSummary, League, Missing, Result, Team, TeamStat } from "./type
  * "the Jets", "Toronto FC"), so sentences keep to the past tense, where both read the same.
  */
 
-/** Teams closer than this on the 0 to 100 scale count as equally lucky. */
+/** Teams whose scores are closer than this count as equally lucky. */
 const CLOSE = 8;
 
 export function list(items: string[]): string {
@@ -49,12 +48,26 @@ export function leftOut(missing: Missing[], among: Team[] = []): string[] {
   return [...lines].map(([why, teams]) => `Not counted: ${list(teams.map((t) => teamName(t, all)))}. ${sentence(why)}`);
 }
 
+/** Who the fan is measured against, in plain words. */
+export function comparedWith(result: Result, fan: FanSummary): string {
+  const leagues = fan.picks.map((s) => s.team.league);
+  const ways = leagues.reduce((n, l) => n * rivals(result, l).length, 1).toLocaleString("en-US");
+  return leagues.length === 1
+    ? `Compared with fans of all ${ways} ${leagues[0]} teams, over the same years`
+    : `Compared with everyone who could follow one of today’s teams in each of ${list(leagues.map(leagueName))}, over the same years. That makes ${ways} kinds of fan`;
+}
+
+/** How many different years the fan's teams have played in. */
+function yearsSeen(fan: FanSummary): number {
+  return new Set(fan.picks.flatMap((s) => s.series.map((p) => endYear(s.team.league, p.y)))).size;
+}
+
 /** A caution for a number resting on only a few years, or null. */
-export function earlyDays(result: Result, born: boolean): string | null {
-  const spans = LEAGUES.flatMap((l) => result.span[l] ?? []);
-  const years = Math.max(...spans.map((s) => s.last)) - Math.min(...spans.map((s) => s.first)) + 1;
+export function earlyDays(fan: FanSummary, born: boolean): string | null {
+  const years = yearsSeen(fan);
   if (years >= EARLY_YEARS) return null;
-  return `${born ? "Early days" : "Only a few years"}. One title could move this a lot`;
+  const few = years === 1 ? "Just one year" : years === 2 ? "Just two years" : born ? "Early days" : "Only a few years";
+  return `${few}. One title could move this a lot`;
 }
 
 /**
@@ -67,14 +80,16 @@ export function verdictLine(fan: FanSummary): string {
   const above = seasons.filter((p) => p.z > 0).length;
   const below = seasons.filter((p) => p.z < 0).length;
   const good = above > below && fan.elite > fan.dud;
-  if (min >= 55) {
+  if (min >= 61) {
     if (!good) return "The good years made up for the bad ones";
     // The best line that is true, starting from the verdict's own.
-    if (min >= 85 && fan.titles && !fan.dud) return line;
-    return verdict(min >= 70 && fan.titles > 1 ? 70 : 55).line;
+    if (min >= 95 && fan.titles && !fan.dud) return line;
+    const between = seasons.filter((p) => !p.champ);
+    const wellBetween = between.filter((p) => p.z > 0).length > between.filter((p) => p.z < 0).length;
+    return verdict(min >= 80 && fan.titles > 1 && wellBetween ? 80 : 61).line;
   }
   // Only the line for a rough time says how the seasons went. The others are true of anyone there.
-  if (min !== 30 || (below > above && fan.dud > fan.elite)) return line;
+  if (min !== 21 || (below > above && fan.dud > fan.elite)) return line;
   if (!good) return "Some good years, not enough of them";
   if (!fan.titles) return "Plenty of good years, no parade";
   return fan.titles < Math.round(fan.due) ? "Plenty of good years, not enough to show for them" : "Plenty of good years, but others had more";
@@ -125,17 +140,24 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
   const [only] = fan.picks;
   if (fan.picks.length === 1) {
     const { league } = only.team;
-    const of = result.teams.filter((s) => s.team.league === league).length;
-    const place = only.leagueRank === 1 ? "best" : only.leagueRank === of ? "worst" : `${ordinal(only.leagueRank)} best`;
+    const others = rivals(result, league).filter((s) => s !== only);
+    const of = others.length + 1;
+    const rank = 1 + others.filter((s) => s.composite > only.composite).length;
+    const place = rank === 1 ? "best" : rank === of ? "worst" : `${ordinal(rank)} best`;
     return `${sentence(name(only))} had the ${place} luck of ${of} ${league} teams`;
   }
+  const same = "Your teams have all had about the same luck";
   const order = [...fan.picks].sort((a, b) => b.composite - a.composite);
   const top = order[0], bottom = order[order.length - 1];
-  if (Math.round(top.index) - Math.round(bottom.index) < CLOSE) return "Your teams have all had about the same luck";
-  const without = Math.round(average(result, order.slice(0, -1)));
-  const who = `${sentence(name(top))} ${top.index >= 55 ? "carried you" : "helped you most"} and ${name(bottom)} held you back`;
+  if (Math.round(top.index) - Math.round(bottom.index) < CLOSE) return same;
+  // Each team against its own league: past the middle it helped, short of it it hurt.
+  const own = order.map((s) => fanLuck(result, [s]));
+  const without = Math.round(fanLuck(result, order.slice(0, -1)));
   // Not worth saying when it moves the number by a point.
-  return without - Math.round(fan.index) < 2 ? who : `${who}. Without ${name(bottom)} you would be at ${without}`;
+  const but = without - Math.round(fan.index) < 2 ? "" : `. Without ${name(bottom)} you would be at ${without}%`;
+  if (Math.max(...own) < 50) return `${sentence(name(bottom))} hurt you most, and none of your teams made up for it${but}`;
+  const lift = `${sentence(name(top))} ${own[0] >= 75 ? "carried you" : "helped you most"}`;
+  return Math.min(...own) >= 50 ? `${lift}, and none of your teams let you down` : `${lift} and ${name(bottom)} held you back${but}`;
 }
 
 function ordinal(n: number): string {
