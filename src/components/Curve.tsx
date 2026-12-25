@@ -74,8 +74,9 @@ export function Curve({
   const other = byYear.get(clamp(chosen ?? current - GENERATION)) ?? points[0];
   const you = byYear.get(current);
   const hov = hover == null ? undefined : byYear.get(hover);
-  // A two-year-old with one title is not the luckiest fan there is.
-  const settled = points.filter((p) => p.y <= max - ENOUGH);
+  // A two-year-old with one title is not the luckiest fan there is, unless you are that young yourself.
+  const until = Math.max(max - ENOUGH, current);
+  const settled = points.filter((p) => p.y <= until);
   const ranked = settled.length ? settled : points;
   const best = ranked.reduce((a, p) => (p.index > a.index ? p : a));
   const worst = ranked.reduce((a, p) => (p.index < a.index ? p : a));
@@ -143,7 +144,7 @@ export function Curve({
         </svg>
       </div>
       <p className="num mt-2 min-h-10 text-[13px] leading-5 md:min-h-5 text-ink-2">
-        {hov ? <>Born {hov.y}: {Math.round(hov.index)}</> : <>Unluckiest year to be born: {worst.y} ({Math.round(worst.index)}). Years after {max - ENOUGH} are too short to call</>}
+        {hov ? <>Born {hov.y}: {Math.round(hov.index)}</> : <>Unluckiest year to be born: {worst.y} ({Math.round(worst.index)}){until < max && `. Years after ${until} are too short to call`}</>}
       </p>
     </section>
   );
