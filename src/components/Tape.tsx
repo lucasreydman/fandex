@@ -129,6 +129,12 @@ export function Tape({
   );
 }
 
+/** Hockey fans know records by three numbers, the last one overtime losses. Here those are in with the losses. */
+export function HockeyNote({ leagues }: { leagues: League[] }) {
+  if (!leagues.some((l) => l === "NHL" || l === "PWHL")) return null;
+  return <p className="mt-4 text-[12px] leading-4 text-ink-3">Overtime losses count as losses in these hockey records{leagues.includes("NHL") && ". A third number is ties"}</p>;
+}
+
 export function HeatLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap text-[12px] leading-4 text-ink-3">

@@ -16,7 +16,13 @@ import { ShareButton, ShareIcon } from "./Share";
 import { Logo } from "./ui";
 
 /** Two fans side by side. Before the visitor's own is worked out, its half is a quiet blank of the same size. */
-export function Pair({ sides, mine, children }: { sides: [Side | null, Side]; mine: Mine; children?: ReactNode }) {
+export function Pair({ sides, mine, scoring = "With custom scoring", children }: {
+  sides: [Side | null, Side];
+  mine: Mine;
+  /** What to say under a number that was worked out with changed scoring. */
+  scoring?: string;
+  children?: ReactNode;
+}) {
   const [a, b] = sides;
   const both = a ? ([a, b] as [Side, Side]) : null;
   // On a phone more than five marks take a second line, kept free on both sides so the numbers stay level.
@@ -36,6 +42,7 @@ export function Pair({ sides, mine, children }: { sides: [Side | null, Side]; mi
               {s ? <Percent n={s.n} className="my-2 text-[84px] md:text-[128px]" sign="text-[34px] md:text-[50px]" /> : <span className="my-2 h-[72px] w-24 rounded-[8px] bg-raised md:h-[110px] md:w-40" />}
               of fans
             </p>
+            {sides.some((x) => x?.custom) && <p className="min-h-5 text-[13px] leading-5 text-ink-2">{s?.custom && scoring}</p>}
             <p className="mt-2 min-h-6 text-[17px] font-medium leading-6 text-ink max-sm:min-h-12">{s?.title}</p>
           </div>
         ))}
@@ -56,7 +63,7 @@ export function Pair({ sides, mine, children }: { sides: [Side | null, Side]; mi
           </Fragment>
         ))}
       </dl>
-      <p className="border-t border-line pt-3 text-[13px] leading-5 text-ink-2">Each fan is counted over their own years{sides[1].custom && ", with custom scoring"}</p>
+      <p className="border-t border-line pt-3 text-[13px] leading-5 text-ink-2">Each fan is measured against fans of the same leagues, over their own years</p>
       <div className="mt-5 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-3">{children}</div>
     </section>
   );
@@ -113,7 +120,8 @@ export function Two({ sides }: { sides: [Side, Side] }) {
           </>
         )}
       </Pair>
-      {sides.map((s, i) => <Detail key={i} side={s} title={mine === i ? "Your teams" : s.who} alone={false} yours={mine === i} />)}
+      {/* The visitor's own come first. */}
+      {(mine === 1 ? [1, 0] : [0, 1]).map((i) => <Detail key={i} side={sides[i]} title={mine === i ? "Your teams" : mine === null ? sides[i].who : "Their teams"} alone={false} yours={mine === i} />)}
     </>
   );
 }

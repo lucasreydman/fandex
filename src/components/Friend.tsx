@@ -74,16 +74,17 @@ export function Friend({ side }: { side: Side }) {
   );
   return (
     <>
-      {mine === undefined && <div className="boot-card" aria-hidden><Pair sides={[null, side]} mine={0} /></div>}
+      {mine === undefined && <div className="boot-card" aria-hidden><Pair sides={[null, side]} mine={0} scoring="With their scoring" /></div>}
       {mine ? (
-        <Pair sides={[mine, side]} mine={0}>
+        <Pair sides={[mine, side]} mine={0} scoring="With their scoring">
           <SendBack mine={mine} theirs={side} path={`/r/${mine.path}/${side.path}`} />
           <Quiet href="/">See your full card</Quiet>
-          {saved.custom && !side.custom && <p className="w-full text-[13px] leading-5 text-ink-2">Both use the standard scoring, not the one you set</p>}
+          {(side.custom || saved.custom) && <p className="w-full text-[13px] leading-5 text-ink-2">{side.custom ? "They changed the scoring, so both numbers use theirs. Your own card can show a different one" : "Both use the standard scoring, not the one you set"}</p>}
         </Pair>
       ) : <div className={mine === undefined ? "boot-page" : undefined}>{alone}</div>}
-      <Detail side={side} title={who} alone={!mine} yours={saved.same} />
       {mine && <Detail side={mine} title="Your teams" alone={false} yours />}
+      {/* Out of sight along with the rest until it is known whether the visitor's own teams go above it. */}
+      <div className={mine === undefined ? "boot-page" : undefined}><Detail side={side} title={mine ? "Their teams" : who} alone={!mine} yours={saved.same} /></div>
     </>
   );
 }
