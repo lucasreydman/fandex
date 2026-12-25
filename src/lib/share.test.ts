@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import raw from "../data/data.json";
 import { bounds, compute, summarize } from "./engine";
 import { randomPicks } from "./fan";
-import { cameFrom, fanPath, readPath, savedPath, shareLinks, theirs } from "./share";
+import { cameFrom, fanPath, oldLink, plain, readPath, savedPath, scoredLike, shareLinks, theirs } from "./share";
 import { FAN } from "./shape";
-import { decode, defaults, EMPTY_PICKS, serialize, toOptions } from "./state";
+import { defaults, EMPTY_PICKS, open, serialize, toOptions } from "./state";
 import type { State } from "./state";
 import { fanVerdict, earlyDays, story, teamLine, titleShare } from "./story";
 import { LEAGUES } from "./types";
@@ -33,15 +33,30 @@ describe("the path of a shared result", () => {
 
   it.each([
     "1990", "1990/", "1990/nfl-zzz", "1990/nfl-nyj.nfl-nyg", "1990/nfl-nyj.", "1890/nfl-nyj", "2990/nfl-nyj", "1999-1980/nfl-nyj",
-    "19900/nfl-nyj", "1990/NFL-NYJ", "all/nfl-nyj/x", "1990/../x", `1990/${"nfl-nyj.".repeat(5000)}`,
+    "19900/nfl-nyj", "1990/NFL-NYJ", "1990-/nfl-nyj", "1990-xabc/nfl-nyj", "1990-live-r6/nfl-nyj", "all/nfl-nyj/x", "1990/../x", `1990/${"nfl-nyj.".repeat(5000)}`,
   ])("turns away %.40s", (path) => expect(read(path)).toBeNull());
 
-  it("keeps custom scoring on the old kind of link, and in the picture", () => {
-    expect(shareLinks(jets, max)).toEqual({ page: "/r/1990/nfl-nyj.nba-ny", picture: "/r/1990/nfl-nyj.nba-ny/card.png" });
-    const own = { ...jets, halfLife: 6, off: ["CFL" as const] };
-    const { page, picture } = shareLinks(own, max);
-    expect(decode(page.slice(1), defaults(max), data, min, max)).toEqual(own);
-    expect(picture).toBe("/r/1990/nfl-nyj.nba-ny/card.png?r=6&x=cfl");
+  it("carries everything changed in Scoring", () => {
+    expect(shareLinks(jets)).toEqual({ page: "/r/1990/nfl-nyj.nba-ny", picture: "/r/1990/nfl-nyj.nba-ny/card.png" });
+    const own: State = { ...jets, mode: "custom", to: 2020, weights: { record: 0, consistency: 5, titles: 100 }, halfLife: 6, includeLive: true, off: ["MLB", "CFL"], includeInactive: false };
+    const path = "1990-2020-w0.5.100-r6-live-xmlb.cfl-current/nfl-nyj.nba-ny";
+    expect(fanPath(own)).toBe(path);
+    expect(read(path)).toEqual(own);
+    expect(plain(path)).toBe("1990-2020/nfl-nyj.nba-ny");
+    expect(scoredLike("all/nfl-chi", path)).toBe("all-w0.5.100-r6-live-xmlb.cfl-current/nfl-chi");
+    expect(scoredLike("all/nfl-chi", "1990/nfl-nyj")).toBe("all/nfl-chi");
+  });
+
+  it("sends an old link to the fan's page, and your own address nowhere", () => {
+    const own = serialize({ mine: jets, link: null, showing: "mine", chosen: true }, max);
+    const to = (search: string, kept: string | null = null) => oldLink(search, open(search, kept, defaults(max), data, min, max));
+    expect(to("?y=1990&t=nfl-nyj.nba-ny&fbclid=1")).toBe("/r/1990/nfl-nyj.nba-ny");
+    expect(to("?y=1985&w=40.20.40&x=mlb&t=nfl-chi", own)).toBe("/r/1985-w40.20.40-xmlb/nfl-chi");
+    expect(to("?y=1990&t=nfl-nyj.nba-ny", own)).toBeNull();
+    expect(to("?y=1990", own)).toBeNull();
+    expect(to("?tab=cities", own)).toBeNull();
+    expect(to("?y=abc&t=nfl-xxx")).toBe("/r/nobody");
+    expect(to("?y=abc&t=nfl-xxx", own)).toBe("/r/nobody");
   });
 
   it("reads this browser's own fan without the team data", () => {

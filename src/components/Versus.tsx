@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { Check } from "lucide-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { savedPath } from "@/lib/share";
+import { plain, savedPath } from "@/lib/share";
 import type { Side } from "@/lib/side";
 import { stored } from "@/lib/state";
 import type { Team } from "@/lib/types";
@@ -56,7 +56,7 @@ export function Pair({ sides, mine, children }: { sides: [Side | null, Side]; mi
           </Fragment>
         ))}
       </dl>
-      <p className="border-t border-line pt-3 text-[13px] leading-5 text-ink-2">Each fan is counted over their own years</p>
+      <p className="border-t border-line pt-3 text-[13px] leading-5 text-ink-2">Each fan is counted over their own years{sides[1].custom && ", with custom scoring"}</p>
       <div className="mt-5 flex min-h-14 flex-wrap items-center gap-x-6 gap-y-3">{children}</div>
     </section>
   );
@@ -77,7 +77,7 @@ export function Two({ sides }: { sides: [Side, Side] }) {
   useLayoutEffect(() => {
     const own = savedPath(stored())?.path;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMine(own === a.path ? 0 : own === b.path ? 1 : null);
+    setMine(own === plain(a.path) ? 0 : own === plain(b.path) ? 1 : null);
     delete document.documentElement.dataset.boot;
   }, [a.path, b.path]);
   return (

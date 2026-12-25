@@ -3,7 +3,7 @@ import { side } from "./side";
 import type { Side } from "./side";
 import { gap, rows } from "./versus";
 
-const fan = (years: string, n: number, more: Partial<Side> = {}) => ({ years, n, titles: 0, finalsLost: 0, dud: 0, ...more }) as Side;
+const fan = (years: string, n: number, more: Partial<Side> = {}) => ({ years, n, titles: 0, finalsLost: 0, dud: 0, seasons: 100, ...more }) as Side;
 
 describe("two fans", () => {
   const a = fan("born in 1985", 34), b = fan("born in 1990", 82);
@@ -15,8 +15,9 @@ describe("two fans", () => {
     expect(gap([fan("all time", 90), b], null)).toBe("The fan on the left had it better, by 8 points");
     expect(gap([b, b], 0)).toBe("You’ve both had exactly the same luck");
   });
-  it("marks more titles, fewer lost finals and fewer awful seasons, and no draws", () => {
-    expect(rows([fan("", 1, { titles: 2, finalsLost: 1, dud: 9 }), fan("", 1, { titles: 1, finalsLost: 1, dud: 3 })]).map((r) => r.better)).toEqual([0, null, 1]);
+  it("marks more titles and a smaller share of awful seasons, but not lost finals or draws", () => {
+    expect(rows([fan("", 1, { titles: 2, finalsLost: 6, dud: 9 }), fan("", 1, { titles: 1, finalsLost: 1, dud: 5, seasons: 20 })]).map((r) => r.better)).toEqual([0, null, 0]);
+    expect(rows([a, b]).map((r) => r.better)).toEqual([null, null, null]);
   });
 });
 

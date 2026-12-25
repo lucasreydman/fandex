@@ -18,12 +18,15 @@ export function gap(sides: [Side, Side], mine: Mine): string {
   return `${who} had it better, by ${Math.abs(by)} ${Math.abs(by) === 1 ? "point" : "points"}`;
 }
 
-/** The figures that are compared, with the better side of each: 0, 1 or neither. */
-export function rows([a, b]: [Side, Side]): { name: string; values: [number, number]; better: Mine }[] {
-  const row = (name: string, x: number, y: number, more: boolean) => ({ name, values: [x, y] as [number, number], better: (x === y ? null : x > y === more ? 0 : 1) as Mine });
+/**
+ * The figures that are compared, with the better side of each: 0, 1 or neither. A lost final is
+ * neither good nor bad. Awful seasons are a share, or the fan with more teams would always have more.
+ */
+export function rows([a, b]: [Side, Side]): { name: string; values: [string, string]; better: Mine }[] {
+  const awful = [a, b].map((s) => Math.round((s.dud / s.seasons) * 100));
   return [
-    row("Titles", a.titles, b.titles, true),
-    row("Finals lost", a.finalsLost, b.finalsLost, false),
-    row("Awful seasons", a.dud, b.dud, false),
+    { name: "Titles", values: [`${a.titles}`, `${b.titles}`], better: a.titles === b.titles ? null : a.titles > b.titles ? 0 : 1 },
+    { name: "Finals lost", values: [`${a.finalsLost}`, `${b.finalsLost}`], better: null },
+    { name: "Share of seasons that were awful", values: [`${awful[0]}%`, `${awful[1]}%`], better: awful[0] === awful[1] ? null : awful[0] < awful[1] ? 0 : 1 },
   ];
 }

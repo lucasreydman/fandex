@@ -49,7 +49,8 @@ export function Strip({ series, first, last, width, height }: { series: Pick<Sid
   const n = last - first + 1;
   const space = n > 60 ? 1 : n > 30 ? 2 : 4;
   const cell = (width - space * (n - 1)) / n;
-  const top = Math.round(height * 0.42);
+  // Tall enough that a pennant over a thin strip is still a pennant.
+  const top = Math.max(12, Math.round(height * 0.42));
   return (
     <svg width={width} height={height + top} viewBox={`0 0 ${width} ${height + top}`}>
       {series.map((p) => {
@@ -105,7 +106,7 @@ export function Sheet({ padding, children }: { padding: number; children: ReactN
 export function WideCard({ side }: { side: Side }) {
   const k = side.teams.length;
   const size = k <= 4 ? 34 : k <= 6 ? 28 : 24;
-  const strip = k <= 2 ? 64 : k <= 4 ? 44 : k <= 6 ? 26 : 14;
+  const strip = k <= 2 ? 64 : k <= 4 ? 44 : k <= 6 ? 26 : 9;
   return (
     <Sheet padding={52}>
       <div style={{ ...row, justifyContent: "space-between" }}>
@@ -116,6 +117,7 @@ export function WideCard({ side }: { side: Side }) {
           <div style={{ fontSize: 32, color: INK2, marginBottom: 24 }}>{side.who}</div>
           <Luck n={side.n} size={230} text={38} />
           <div style={{ fontSize: 40, fontWeight: 500, marginTop: 22 }}>{side.title}</div>
+          {side.custom && <div style={{ fontSize: 26, color: INK2, marginTop: 4 }}>With their own scoring</div>}
         </div>
         <Teams side={side} width={600} size={size} strip={strip} space={k <= 4 ? 16 : k <= 6 ? 10 : 7} />
       </div>
@@ -123,7 +125,7 @@ export function WideCard({ side }: { side: Side }) {
   );
 }
 
-function TallCard({ side, custom }: { side: Side; custom: boolean }) {
+function TallCard({ side }: { side: Side }) {
   const k = side.teams.length;
   const size = k <= 4 ? 50 : k <= 6 ? 44 : 40;
   const strip = k <= 2 ? 120 : k <= 4 ? 76 : k <= 6 ? 50 : 28;
@@ -137,7 +139,7 @@ function TallCard({ side, custom }: { side: Side; custom: boolean }) {
         <div style={{ fontSize: 48, color: INK2, marginBottom: 32 }}>{side.who}</div>
         <Luck n={side.n} size={k > 6 ? 330 : 420} text={60} />
         <div style={{ fontSize: 68, fontWeight: 500, marginTop: 28 }}>{side.title}</div>
-        {custom && <div style={{ fontSize: 34, color: INK2, marginTop: 8 }}>With their own scoring</div>}
+        {side.custom && <div style={{ fontSize: 34, color: INK2, marginTop: 8 }}>With their own scoring</div>}
       </div>
       <Teams side={side} width={936} size={size} strip={strip} space={k <= 4 ? 30 : k <= 6 ? 20 : 17} />
     </Sheet>
@@ -179,6 +181,6 @@ export function draw(drawing: ReactElement, size: { width: number; height: numbe
 }
 
 export const wide = (side: Side) => draw(<WideCard side={side} />);
-export const tall = (side: Side, custom: boolean) => draw(<TallCard side={side} custom={custom} />, TALL);
+export const tall = (side: Side) => draw(<TallCard side={side} />, TALL);
 export const pair = (a: Side, b: Side) => draw(<PairCard sides={[a, b]} />);
 export const missing = () => new Response("No such fan", { status: 404, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" } });

@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const [a, b] = both;
   const result = gap(both, null);
   return preview(
-    `${a.path}/${b.path}`, `Luckier than ${a.n}% of fans, or ${b.n}%: ${a.nicks} against ${b.nicks}`, `${result}. What’s yours?`,
+    `${a.path}/${b.path}`, result, `Luckier than ${a.n}% of fans with the ${a.nicks}, against ${b.n}% with the ${b.nicks}. What’s yours?`,
     `${a.who}: luckier than ${a.n}% of fans. ${b.who}: luckier than ${b.n}%`,
   );
 }

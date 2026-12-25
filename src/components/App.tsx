@@ -8,7 +8,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
 import { bounds, compute, curveSteps, seasonLabel, summarize } from "@/lib/engine";
-import { cameFrom, shareLinks } from "@/lib/share";
+import { cameFrom, oldLink, shareLinks } from "@/lib/share";
 import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
 import type { Picks, State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
@@ -80,6 +80,12 @@ export function App() {
   useLayoutEffect(() => {
     const kept = stored();
     const session = open(window.location.search, kept ?? null, defaults(MAX), data, MIN, MAX);
+    // Somebody else's result has a page of its own. One with nothing to count yet stays here, where the card says why.
+    const seen = visible(session);
+    const page = kept === undefined ? null : oldLink(window.location.search, session);
+    if (page && (!hasTeams(seen) || summarize(compute(data, toOptions(seen, MIN, MAX)), Object.values(seen.picks).filter((k): k is string => !!k)))) {
+      return window.location.replace(page);
+    }
     written.current = serialize(session, MAX);
     dispatch({ type: "open", session });
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -317,7 +323,7 @@ function Board({ state, set, picks, counted, whole, theirs }: {
       <div id="card" className="grid scroll-mt-20 gap-6">
         {fan ? (
           <>
-            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} theirs={theirs} links={shareLinks(state, MAX)} />
+            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} theirs={theirs} links={shareLinks(state)} />
             {charted && points.length > 1 && (
               <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} theirs={theirs} />
             )}

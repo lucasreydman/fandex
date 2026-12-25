@@ -1,31 +1,47 @@
 import { DEFAULT_WEIGHTS } from "./engine";
-import { FAN } from "./shape";
-import { decode, defaults, EMPTY_PICKS, encode } from "./state";
-import type { State } from "./state";
+import { FAN, SCORING, YEARS } from "./shape";
+import { decode, defaults, EMPTY_PICKS, hasTeams, visible } from "./state";
+import type { Session, State } from "./state";
 import { LEAGUES } from "./types";
 import type { Dataset } from "./types";
 
 /** Parameters that change how a fan is scored, and not whose years and teams they are. */
-const SCORING = ["w", "r", "x", "live", "inactive"];
+const PARAMS = ["w", "r", "live", "x", "inactive"];
+const PARTS = new RegExp(`^(${YEARS})(${SCORING})/(.+)$`);
 
-/** Nothing in Scoring has been changed, so the plain path says it all. */
-export function standard(s: State): boolean {
+/** What has been changed in Scoring, as it stands in a path, or nothing. */
+function scoringPart(s: State): string {
   const w = s.weights;
-  return w.record === DEFAULT_WEIGHTS.record && w.consistency === DEFAULT_WEIGHTS.consistency && w.titles === DEFAULT_WEIGHTS.titles
-    && !s.halfLife && !s.includeLive && !s.off.length && s.includeInactive;
+  const changed = w.record !== DEFAULT_WEIGHTS.record || w.consistency !== DEFAULT_WEIGHTS.consistency || w.titles !== DEFAULT_WEIGHTS.titles;
+  return [
+    changed && `-w${w.record}.${w.consistency}.${w.titles}`, s.halfLife && `-r${s.halfLife}`, s.includeLive && "-live",
+    s.off.length && `-x${s.off.join(".").toLowerCase()}`, !s.includeInactive && "-current",
+  ].filter(Boolean).join("");
 }
 
-/** A fan's years and teams as a path: "1990/nfl-nyj.nba-ny". */
+/** A fan's years, scoring and teams as a path: "1990/nfl-nyj.nba-ny". */
 export function fanPath(s: State): string {
   const years = s.mode === "all" ? "all" : s.mode === "custom" ? `${s.year}-${s.to}` : String(s.year);
-  return `${years}/${LEAGUES.flatMap((l) => s.picks[l] ?? []).join(".")}`;
+  return `${years}${scoringPart(s)}/${LEAGUES.flatMap((l) => s.picks[l] ?? []).join(".")}`;
 }
+
+/** The same fan with nothing changed in Scoring. */
+export const plain = (path: string) => path.replace(PARTS, "$1/$3");
+/** The same fan scored the way another one is, so that the two can be compared. */
+export const scoredLike = (path: string, other: string) => path.replace(PARTS, `$1${PARTS.exec(other)?.[2] ?? ""}/$3`);
+export const customScoring = (path: string) => !!PARTS.exec(path)?.[2];
 
 /** Reads a path back, or null when any part of it is not a real year or team. Nothing is guessed. */
 export function readPath(path: string, data: Dataset, min: number, max: number): State | null {
   if (!new RegExp(`^${FAN}$`).test(path)) return null;
-  const [years, teams] = path.split("/");
-  const s: State = { ...defaults(max), picks: { ...EMPTY_PICKS } };
+  const [, years, scoring, teams] = PARTS.exec(path)!;
+  const q = new URLSearchParams();
+  for (const part of scoring.split("-").slice(1)) {
+    if (part === "live") q.set("live", "1");
+    else if (part === "current") q.set("inactive", "0");
+    else q.set(part[0], part.slice(1));
+  }
+  const s: State = { ...decode(`?${q}`, defaults(max), data, min, max), picks: { ...EMPTY_PICKS } };
   if (years === "all") s.mode = "all";
   else {
     const [from, to] = years.split("-").map(Number);
@@ -45,39 +61,32 @@ export function readPath(path: string, data: Dataset, min: number, max: number):
   return s;
 }
 
-/** The same fan with the scoring choices of a query, which only a saved picture carries. */
-export function withScoring(s: State, query: URLSearchParams, data: Dataset, min: number, max: number): State {
-  const q = new URLSearchParams(encode(s, max));
-  for (const k of SCORING) if (query.has(k)) q.set(k, query.get(k)!);
-  return decode(`?${q}`, s, data, min, max);
+/** Where a fan's result is sent from, and where its picture is. */
+export function shareLinks(s: State): { page: string; picture: string } {
+  const page = `/r/${fanPath(s)}`;
+  return { page, picture: `${page}/card.png` };
 }
 
-/** The scoring part of a fan's address, or nothing. */
-function scoringQuery(s: State, max: number): string {
-  const q = new URLSearchParams(encode(s, max));
-  for (const k of [...q.keys()]) if (!SCORING.includes(k)) q.delete(k);
-  return q.size ? `?${q}` : "";
-}
-
-/** Where a fan's result is sent from, and where its picture is. Custom scoring keeps the old kind of link. */
-export function shareLinks(s: State, max: number): { page: string; picture: string } {
-  const path = `/r/${fanPath(s)}`;
-  return {
-    page: standard(s) ? path : `/${encode({ ...s, tab: "rankings" }, max)}`,
-    picture: `${path}/card.png${scoringQuery(s, max)}`,
-  };
-}
-
-/** The fan this browser has saved, as a path, read without loading any team data. */
+/** The fan this browser has saved, as a path with the standard scoring, read without loading any team data. */
 export function savedPath(stored: string | null | undefined): { path: string; custom: boolean } | null {
   try {
     const q = new URLSearchParams((JSON.parse(stored ?? "{}") as { q?: string }).q);
     const years = q.get("era") === "all" ? "all" : `${q.get("y")}${q.has("to") ? `-${q.get("to")}` : ""}`;
     const path = `${years}/${q.get("t")}`;
-    return new RegExp(`^${FAN}$`).test(path) ? { path, custom: SCORING.some((k) => q.has(k)) } : null;
+    return new RegExp(`^${FAN}$`).test(path) ? { path, custom: PARAMS.some((k) => q.has(k)) } : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Where a link of the old kind, "/?y=1990&t=nfl-nyj", leads now: to that fan's own page, or to the
+ * page for a broken link when none of its teams is real. Null for anything else, such as a link with only a year.
+ */
+export function oldLink(search: string, session: Session): string | null {
+  if (!new URLSearchParams(search).get("t")) return null;
+  if (!hasTeams(visible(session))) return "/r/nobody";
+  return session.showing === "link" ? `/r/${fanPath(visible(session))}` : null;
 }
 
 /** The friend a visitor came from, "?vs=1990/nfl-nyj", so the setup can lead back to them. */
