@@ -119,6 +119,13 @@ export function App() {
     if (finished) { setSetup("line"); window.scrollTo({ top: 0, behavior: "instant" }); }
   };
 
+  // The setup is gone and nothing on the page has the focus: carry on from the headline. Runs after the dialog has closed.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !welcome) document.getElementById("headline")?.focus({ preventScroll: true });
+    wasOpen.current = welcome;
+  }, [welcome]);
+
   // A first team picked on the page leaves everything where it is, so the next one can be picked too.
   const pick = (picks: Picks) => {
     if (view === "full") setSetup("full");

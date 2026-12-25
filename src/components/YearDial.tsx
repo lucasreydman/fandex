@@ -150,7 +150,7 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
               nudge(e.key === "ArrowUp" ? 1 : -1);
             }
           }}
-          className="display w-[4.1ch] rounded-none border-b-2 border-dashed border-line-2 bg-transparent text-[72px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 placeholder:opacity-50 hover:border-ink-3 focus:border-solid focus:border-ink sm:text-[88px]"
+          className="display w-[4.1ch] rounded-none border-b-2 border-dashed border-line-2 bg-transparent text-[72px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 placeholder:opacity-50 hover:border-ink-3 focus:border-solid focus:border-ink sm:text-[88px] sm:[@media(max-height:520px)]:text-[56px]"
           // The solid underline marks the focus.
           style={{ lineHeight: 1.05, outline: "none" }}
         />

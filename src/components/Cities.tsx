@@ -128,6 +128,7 @@ export function Cities({ result, picks }: { result: Result; picks: string[] }) {
             Charmed
           </span>
           <span>Bigger circle, more teams</span>
+          <span>A city’s score counts every team it has had in these years, not only yours</span>
           {mine.size > 0 && (
             <span className="flex items-center gap-2">
               <span className="size-3 rounded-full border-[1.5px] border-accent" /> Your cities

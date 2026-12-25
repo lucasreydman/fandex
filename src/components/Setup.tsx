@@ -34,6 +34,8 @@ export function Setup({
   const toggle = useRef<HTMLButtonElement>(null);
   const full = view === "full";
   const picked = LEAGUES.flatMap((l) => teams.find((t) => t.key === state.picks[l]) ?? []);
+  // Teams switched off in Scoring are not in the result, so the line does not list them.
+  const on = picked.filter((t) => !state.off.includes(t.league) && (state.includeInactive || !t.inactive));
 
   // Folding from the bottom of the controls takes away what was on screen, so go back up to the result.
   const finish = () => {
@@ -46,12 +48,13 @@ export function Setup({
 
   return (
     <section aria-label="Your years and teams" className={full ? "pb-12 pt-12 lg:pt-16" : "pb-6 pt-6 sm:pt-8"}>
-      <h1 className={clsx("display text-ink", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>{full ? "Every season, one scale" : "How lucky a fan you’ve been"}</h1>
+      {/* Takes the focus when the first-visit setup closes, so the next Tab goes on from here. */}
+      <h1 id="headline" tabIndex={-1} className={clsx("display scroll-mt-20 text-ink outline-none", full ? "text-[44px] leading-[1.02] tracking-[-0.01em] sm:text-[64px]" : "text-[24px] leading-7")}>{full ? "Every season, one scale" : "How lucky a fan you’ve been"}</h1>
       {full ? (
         <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">{intro}</p>
       ) : (
         <p className="mt-1 text-[15px] leading-7 text-ink-2">
-          {years(state)} · {picked.map((t) => t.nick).join(", ")} ·{" "}
+          {years(state)} · {on.map((t) => t.nick).join(", ") || "no teams counted"} ·{" "}
           <button
             ref={toggle}
             type="button"
