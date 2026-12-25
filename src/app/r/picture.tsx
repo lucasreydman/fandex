@@ -6,7 +6,8 @@ import { teamAccent } from "@/lib/color";
 import type { Side, SideTeam } from "@/lib/side";
 
 /**
- * The preview a chat shows for a link. Colours are the site's dark theme.
+ * One drawing in three cuts: the wide preview a chat shows for a link, the tall picture to save,
+ * and the wide one with two fans on it. Colours are the site's dark theme.
  */
 
 const font = (name: string) => readFile(join(process.cwd(), "src/app/r/fonts", `${name}.ttf`));
@@ -18,6 +19,7 @@ const FONTS = [
 ];
 
 export const WIDE = { width: 1200, height: 630 };
+const TALL = { width: 1080, height: 1920 };
 export const INK2 = "#aaa69d";
 const INK = "#eeece6", INK3 = "#928e85", BG = "#131312";
 
@@ -120,6 +122,27 @@ export function WideCard({ side }: { side: Side }) {
   );
 }
 
+function TallCard({ side, custom }: { side: Side; custom: boolean }) {
+  const k = side.teams.length;
+  const size = k <= 4 ? 50 : k <= 6 ? 44 : 40;
+  const strip = k <= 2 ? 120 : k <= 4 ? 76 : k <= 6 ? 50 : 28;
+  return (
+    <Sheet padding={72}>
+      <div style={{ ...row, justifyContent: "space-between" }}>
+        <Name size={56} />
+        <div style={{ fontSize: 32, color: INK2 }}>thefandex.vercel.app</div>
+      </div>
+      <div style={col}>
+        <div style={{ fontSize: 48, color: INK2, marginBottom: 32 }}>{side.who}</div>
+        <Luck n={side.n} size={k > 6 ? 330 : 420} text={60} />
+        <div style={{ fontSize: 68, fontWeight: 500, marginTop: 28 }}>{side.title}</div>
+        {custom && <div style={{ fontSize: 34, color: INK2, marginTop: 8 }}>With their own scoring</div>}
+      </div>
+      <Teams side={side} width={936} size={size} strip={strip} space={k <= 4 ? 30 : k <= 6 ? 20 : 17} />
+    </Sheet>
+  );
+}
+
 /**
  * Pictures change only with the data, which comes once a day in a new deploy with an emptied cache.
  * Addresses carry the day of the data, so a day in the browser and a week in the cache are safe.
@@ -131,4 +154,5 @@ export function draw(drawing: ReactElement, size: { width: number; height: numbe
 }
 
 export const wide = (side: Side) => draw(<WideCard side={side} />);
+export const tall = (side: Side, custom: boolean) => draw(<TallCard side={side} custom={custom} />, TALL);
 export const missing = () => new Response("No such fan", { status: 404, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" } });

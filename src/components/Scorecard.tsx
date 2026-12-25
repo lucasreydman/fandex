@@ -9,7 +9,7 @@ import { cityLuck, standing, teamLuck } from "@/lib/engine";
 import { theirs as aboutThem } from "@/lib/share";
 import { an, comparedWith, earlyDays, fanVerdict, leftOut, list, livedLike, story, teamLine, titleShare } from "@/lib/story";
 import type { CityLuck, FanSummary, Result } from "@/lib/types";
-import { ShareButton, ShareIcon } from "./Share";
+import { SavePicture, ShareButton, ShareIcon } from "./Share";
 import { HeatLegend, Tape } from "./Tape";
 import { EASE, Logo, Pennant, pct, record } from "./ui";
 
@@ -206,6 +206,7 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links }: {
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <span className="text-[13px] leading-5 text-ink-2">Fan luck, {since}</span>
           <span className="flex items-center gap-2">
+            <SavePicture path={links.picture} name="fandex.png" className={clsx(ACTION, "border border-line-2 text-ink hover:bg-raised")} />
             <ShareButton path={links.page} text={`${theirs ? "This fan is" : "I’m"} luckier than ${n}% of fans. What about you?`} className={clsx(ACTION, "bg-ink text-bg")}>
               <ShareIcon size={16} strokeWidth={1.5} /> Share
             </ShareButton>

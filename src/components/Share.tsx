@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Share } from "lucide-react";
+import { Download, Share } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -72,6 +72,47 @@ export function ShareButton({ text, path, align = "right", wide = false, classNa
         </Bubble>
       )}
     </span>
+  );
+}
+
+/**
+ * Saves the tall picture. A phone keeps it through the share sheet, which is the only way into the
+ * photos on an iPhone; elsewhere it is a download. A sheet has to open right after a tap, so when
+ * the picture took too long to arrive the button asks for one more.
+ */
+export function SavePicture({ path, name, className }: { path: string; name: string; className: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "ready" | "failed">("idle");
+  const file = useRef<{ path: string; file: File } | null>(null);
+
+  const save = async () => {
+    if (state === "busy") return;
+    try {
+      if (file.current?.path !== path) {
+        setState("busy");
+        const res = await fetch(path);
+        if (!res.ok) throw new Error(String(res.status));
+        file.current = { path, file: new File([await res.blob()], name, { type: "image/png" }) };
+      }
+      const files = [file.current!.file];
+      if (onPhone() && navigator.canShare?.({ files })) {
+        try { await navigator.share({ files }); } catch (e) { if (!cancelled(e)) return setState("ready"); }
+      } else {
+        const url = URL.createObjectURL(files[0]);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+      setState("idle");
+    } catch { setState("failed"); }
+  };
+
+  const words = { idle: "Save picture", busy: "Save picture", ready: "Tap to save", failed: "Try again" }[state];
+  return (
+    <button type="button" onClick={save} aria-busy={state === "busy"} className={clsx(className, state === "busy" && "opacity-50")}>
+      <Download size={16} strokeWidth={1.5} /> {words}
+    </button>
   );
 }
 
