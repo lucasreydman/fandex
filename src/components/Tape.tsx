@@ -129,14 +129,20 @@ export function Tape({
   );
 }
 
+/** Hockey fans know records by three numbers, the last one overtime losses. Here those are in with the losses. */
+export function HockeyNote({ leagues }: { leagues: League[] }) {
+  if (!leagues.some((l) => l === "NHL" || l === "PWHL")) return null;
+  return <p className="mt-4 text-[12px] leading-4 text-ink-3">Overtime losses count as losses in these hockey records{leagues.includes("NHL") && ". A third number is ties"}</p>;
+}
+
 export function HeatLegend({ center = false }: { center?: boolean }) {
   return (
-    <div className={clsx("flex flex-wrap items-center gap-y-1 whitespace-nowrap text-[12px] leading-4 text-ink-3", center ? "justify-center gap-x-3" : "gap-x-4")}>
+    <div className={clsx("flex flex-wrap items-center gap-y-1 whitespace-nowrap text-[12px] leading-4 text-ink-3", center ? "justify-center gap-x-3" : "gap-x-4 max-sm:gap-x-3")}>
       <span className="flex items-center gap-2">
       <span>Awful</span>
       <span className="flex gap-0.5">
         {[-2.2, -1.4, -0.7, 0, 0.7, 1.4, 2.2].map((z) => (
-          <span key={z} className={clsx("h-3 rounded-[2px]", center ? "w-3" : "w-4")} style={{ background: heat(z) }} />
+          <span key={z} className={clsx("h-3 rounded-[2px]", center ? "w-3" : "w-4 max-sm:w-3")} style={{ background: heat(z) }} />
         ))}
       </span>
       <span>Great</span>

@@ -24,7 +24,7 @@ import { Setup } from "./Setup";
 import type { SetupView } from "./Setup";
 import { TeamPicker } from "./TeamPicker";
 import { ThisSeason, ThisSeasonLine, useThisSeason } from "./ThisSeason";
-import { Welcome } from "./Welcome";
+import { SetupWait, Welcome } from "./Welcome";
 import { Tune } from "./Tune";
 import { EASE, IconButton, Logo, ThemeContext, Wordmark } from "./ui";
 import { YearDial } from "./YearDial";
@@ -221,21 +221,22 @@ export function App() {
             ) : (
               <p className="pt-4 text-[15px] leading-6"><a href={`/r/${friend}`} className="font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink">See it next to your {friends}</a></p>
             ))}
-            {!ready && <Waiting />}
+            {!ready && <><Waiting /><SetupWait /></>}
             <div className="boot-page">
             <Setup view={view} onView={setSetup} state={state} teams={data.teams} intro={intro} theirs={session.showing === "link"}>
               <YearDial state={state} set={set} min={MIN} max={MAX} allTimeNote={allTimeNote} />
               <TeamPicker teams={data.teams} leagues={AVAILABLE} picks={state.picks} onChange={pick} />
             </Setup>
 
-            {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them. */}
-            <div className="boot-years">
-            <Board key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} theirs={session.showing === "link"} />
+            {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them.
+                It stays out of sight behind the setup, which would otherwise give the result away. */}
+            <div className={clsx("boot-years", welcome && "invisible")}>
+            <Board onTune={() => setTuning(true)} key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} theirs={session.showing === "link"} />
             </div>
             </div>
           </main>
 
-          <Welcome open={welcome} teams={data.teams} leagues={AVAILABLE} state={state} set={set} min={MIN} max={MAX} onDone={finishWelcome} />
+          <Welcome open={welcome} teams={data.teams} leagues={AVAILABLE} state={state} set={set} min={MIN} max={MAX} friends={friend ? friends : null} onDone={finishWelcome} />
           <Tune open={tuning} onClose={() => setTuning(false)} state={state} set={set} liveNote={liveNote} leagues={AVAILABLE} />
         </div>
       </MotionConfig>
@@ -283,7 +284,7 @@ function useCurve(key: (Pick<Options, "leagues" | "weights" | "halfLife" | "incl
 }
 
 /** Everything worked out from the years and teams: the result, then the tabs. */
-function Board({ state, set, picks, counted, whole, theirs }: {
+function Board({ state, set, picks, counted, whole, theirs, onTune }: {
   state: State;
   set: (patch: Partial<State>) => void;
   picks: string[];
@@ -293,6 +294,8 @@ function Board({ state, set, picks, counted, whole, theirs }: {
   whole: boolean;
   /** The teams came from someone's link, so the words are about them. */
   theirs: boolean;
+  /** Opens Scoring. */
+  onTune: () => void;
 }) {
   const options = useMemo(() => toOptions(state, MIN, MAX), [state]);
   const deferred = useDeferredValue(options);
@@ -330,7 +333,7 @@ function Board({ state, set, picks, counted, whole, theirs }: {
       <div id="card" className="grid scroll-mt-20 gap-6">
         {fan ? (
           <>
-            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} theirs={theirs} links={shareLinks(state)} now={theirs ? null : <ThisSeasonLine rows={season} fan={fan} born={charted} />} />
+            <Scorecard result={result} fan={fan} eraLabel={eraLabel} born={charted ? deferred.from : null} theirs={theirs} onTune={onTune} links={shareLinks(state)} now={theirs ? null : <ThisSeasonLine rows={season} fan={fan} born={charted} />} />
             {!theirs && <ThisSeason data={data} live={deferred.includeLive} fan={fan} rows={season} born={charted} />}
             {charted && points.length > 1 && (
               <Curve points={points} current={state.year} index={fan.index} titleYears={titleYears} theirs={theirs} />

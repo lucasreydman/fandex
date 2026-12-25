@@ -1,7 +1,7 @@
 import { theirs } from "@/lib/share";
 import type { Side } from "@/lib/side";
 import type { Team } from "@/lib/types";
-import { HeatLegend, Tape } from "./Tape";
+import { HeatLegend, HockeyNote, Tape } from "./Tape";
 import { Logo } from "./ui";
 
 /** Why the number is what it is: the story, and every season of every team. */
@@ -44,6 +44,7 @@ export function Detail({ side, title, alone, yours }: { side: Side; title: strin
           </li>
         ))}
       </ul>
+      <HockeyNote leagues={side.teams.map((t) => t.team.league)} />
     </section>
   );
 }

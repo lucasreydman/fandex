@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { teamAccent } from "@/lib/color";
+import { sized } from "@/lib/logo";
 import { BLOCKS, BOX, figure, hole, middle, MIDDLE, PITCH_BOX, PITCH_LINES, seat, shoe } from "@/lib/shoe";
 import type { Side, SideTeam } from "@/lib/side";
 import { gap } from "@/lib/versus";
@@ -110,14 +111,44 @@ function Strip({ series, first, last, width, height }: { series: Pick<SideTeam["
   );
 }
 
+type Art = Map<string, string | null>;
+const kept = new Map<string, Promise<string | null>>();
+
+/** A logo as part of the picture itself, or null when it cannot be had quickly: then the team keeps its bar of colour. */
+async function logo(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(sized(url, 100), { signal: AbortSignal.timeout(2500) });
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || !/^image\/(png|jpeg)/.test(type)) return null;
+    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
+
+async function art(side: Side): Promise<Art> {
+  return new Map(await Promise.all(side.teams.map(async ({ team }) => {
+    const url = team.logo ?? team.logoDark;
+    if (!url) return [team.key, null] as const;
+    if (!kept.has(url)) kept.set(url, logo(url));
+    const found = await kept.get(url)!;
+    // Ask again next time.
+    if (!found) kept.delete(url);
+    return [team.key, found] as const;
+  })));
+}
+
 /** The teams in the order of their tiers, from the outside in. */
-function Teams({ side, size, space }: { side: Side; size: number; space: number }) {
+function Teams({ side, art, size, space }: { side: Side; art: Art; size: number; space: number }) {
   return (
     <div style={{ ...col, gap: space }}>
       {side.teams.map(({ team, titles }) => (
         <div key={team.key} style={{ ...row, justifyContent: "space-between", fontSize: size, lineHeight: 1.2, fontWeight: 600 }}>
           <div style={{ ...row, gap: size * 0.45 }}>
-            <div style={{ width: size * 0.28, height: size * 0.8, borderRadius: 3, background: teamAccent(team.color, team.alt, false)?.accent ?? INK2 }} />
+            {art.get(team.key)
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={art.get(team.key)!} alt="" width={size * 1.15} height={size * 1.15} style={{ objectFit: "contain" }} />
+              : <div style={{ width: size * 0.28, height: size * 0.8, borderRadius: 3, background: teamAccent(team.color, team.alt, false)?.accent ?? INK2 }} />}
             {team.name}
           </div>
           <div style={{ fontSize: size * 0.85, fontWeight: titles ? 600 : 400, color: titles ? INK : INK2 }}>{titles === 1 ? "1 title" : titles ? `${titles} titles` : "No titles"}</div>
@@ -146,7 +177,7 @@ export function Sheet({ padding, children }: { padding: number; children: ReactN
 }
 
 /** Type shrinks so that nine teams fit as whole as one. */
-export function WideCard({ side }: { side: Side }) {
+function WideCard({ side, art }: { side: Side; art: Art }) {
   const k = side.teams.length;
   return (
     <Sheet padding={40}>
@@ -159,14 +190,14 @@ export function WideCard({ side }: { side: Side }) {
             <div style={{ ...display, fontSize: 56, lineHeight: 1.05, marginTop: 6 }}>{side.title}</div>
             {side.custom && <div style={{ fontSize: 26, color: INK2, marginTop: 6 }}>With their own scoring</div>}
           </div>
-          <Teams side={side} size={k <= 4 ? 34 : k <= 6 ? 30 : 25} space={k <= 4 ? 14 : k <= 6 ? 9 : 4} />
+          <Teams side={side} art={art} size={k <= 4 ? 34 : k <= 6 ? 30 : 25} space={k <= 4 ? 14 : k <= 6 ? 9 : 4} />
         </div>
       </div>
     </Sheet>
   );
 }
 
-function TallCard({ side }: { side: Side }) {
+function TallCard({ side, art }: { side: Side; art: Art }) {
   const k = side.teams.length;
   return (
     <Sheet padding={72}>
@@ -180,7 +211,7 @@ function TallCard({ side }: { side: Side }) {
         <div style={{ fontSize: 44, color: INK2, marginTop: 12 }}>{side.who}</div>
         {side.custom && <div style={{ fontSize: 34, color: INK2, marginTop: 4 }}>With their own scoring</div>}
       </div>
-      <Teams side={side} size={k <= 4 ? 50 : k <= 6 ? 44 : 38} space={k <= 4 ? 24 : k <= 6 ? 16 : 9} />
+      <Teams side={side} art={art} size={k <= 4 ? 50 : k <= 6 ? 44 : 38} space={k <= 4 ? 24 : k <= 6 ? 16 : 9} />
     </Sheet>
   );
 }
@@ -196,7 +227,7 @@ function PairCard({ sides }: { sides: [Side, Side] }) {
       <div style={{ ...row, alignItems: "flex-start", gap: 48 }}>
         {sides.map((side, i) => (
           <div key={i} style={{ ...col, width: 524, gap: 12 }}>
-            <div style={{ fontSize: 28, color: INK2 }}>{side.who}</div>
+            <div style={{ fontSize: 28, color: INK2 }}>{side.custom ? `${side.who}, custom scoring` : side.who}</div>
             <div style={{ ...row, alignItems: "flex-start", gap: 24 }}>
               <div style={{ ...col, width: 200 }}>
                 <Luck n={side.n} size={140} text={28} />
@@ -228,7 +259,7 @@ export function draw(drawing: ReactElement, size: { width: number; height: numbe
   return new ImageResponse(drawing, { ...size, fonts: FONTS, headers: { "Cache-Control": CACHE } });
 }
 
-export const wide = (side: Side) => draw(<WideCard side={side} />);
-export const tall = (side: Side) => draw(<TallCard side={side} />, TALL);
+export const wide = async (side: Side) => draw(<WideCard side={side} art={await art(side)} />);
+export const tall = async (side: Side) => draw(<TallCard side={side} art={await art(side)} />, TALL);
 export const pair = (a: Side, b: Side) => draw(<PairCard sides={[a, b]} />);
 export const missing = () => new Response("No such fan", { status: 404, headers: { "Cache-Control": "public, max-age=3600, s-maxage=86400" } });

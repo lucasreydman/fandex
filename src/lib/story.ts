@@ -90,7 +90,8 @@ export function fanVerdict(fan: FanSummary): { title: string; line: string } {
     const why = () => {
       if (min >= 95 && titles && !fan.dud) return line;
       if (min >= 80 && titles > 1) {
-        if (between.above > between.below) return verdict(80).line;
+        const lean = fan.picks.some((s) => { const c = count(s.series.filter((p) => !p.champ)); return c.below > c.above; });
+        if (between.above > between.below) return lean ? "Multiple parades, and more good years than bad between them" : verdict(80).line;
         if (between.below) return "Multiple parades, and they made up for the lean years";
       }
       if (!good) return "The good years made up for the bad ones";
@@ -167,19 +168,23 @@ function weight(result: Result, fan: FanSummary, name: (s: TeamStat) => string):
     const { place, of } = standing(result, only);
     return `${sentence(name(only))} had the ${place} luck of ${of} ${only.team.league} teams`;
   }
+  const own = fan.picks.map((s) => fanLuck(result, [s]));
+  // Each one alone is about average, and still they add up to a low number: more than half of all fans with two teams, and more with more, have one in the top third of its league.
+  if (Math.round(fan.index) < 40 && Math.min(...own) >= 40 && Math.max(...own) < 67) return "Your teams were all close to average, but most fans have at least one good one";
   const same = "Your teams have all had about the same luck";
   // Each team against its own league, as its row says: past the middle it helped, short of it it hurt.
   const place = new Map(fan.picks.map((s) => [s, fanLuck(result, [s])]));
   const order = [...fan.picks].sort((a, b) => place.get(b)! - place.get(a)! || b.composite - a.composite);
   const top = order[0], bottom = order[order.length - 1];
   if (Math.abs(Math.round(top.index) - Math.round(bottom.index)) < CLOSE) return same;
-  const own = order.map((s) => place.get(s)!);
   const without = Math.round(fanLuck(result, order.slice(0, -1)));
   // Not worth saying when it moves the number by a point.
   const but = without - Math.round(fan.index) < 2 ? "" : `. Without ${name(bottom)} you would be at ${without}%`;
   if (Math.max(...own) < 50) return `${sentence(name(bottom))} hurt you most, and none of your teams made up for it${but}`;
-  const lift = `${sentence(name(top))} ${own[0] >= 75 ? "carried you" : "helped you most"}`;
-  return Math.min(...own) >= 50 ? `${lift}, and none of your teams let you down` : `${lift} and ${name(bottom)} held you back${but}`;
+  const lift = `${sentence(name(top))} ${Math.max(...own) >= 75 ? "carried you" : "helped you most"}`;
+  // A team that never won in these years did let its fans down, whatever its record.
+  if (Math.min(...own) >= 50) return `${lift}, and none of your teams ${fan.picks.every((s) => s.titles) ? "let you down" : "was worse than average"}`;
+  return `${lift} and ${name(bottom)} held you back${but}`;
 }
 
 /** The teams whose title is the fan's most recent one. For a chosen span, one won in it comes first. */
@@ -211,6 +216,12 @@ function wait(result: Result, fan: FanSummary, born: number | null, name: (s: Te
   return `Last title: ${one ? when : `${who} in ${when}`}, ${ageThen(s, t, born)}`;
 }
 
+/** "went 12-4". Hockey's overtime losses count as losses here, so its record would look wrong to a fan: "won 17 of 71 games". */
+function went({ team: { league } }: TeamStat, { y, w, l, t }: TeamStat["series"][number]): string {
+  if (league === "PWHL" || (league === "NHL" && y >= 1999)) return `won ${w} of ${w + l + t} games`;
+  return `went ${w}-${l}${t ? `-${t}` : ""}`;
+}
+
 /** The fan's best year. For anyone not lucky, the worst when that stands out more or the best is the title already told. */
 function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => string): string | null {
   const { bestYear: best, worstYear: worst } = fan;
@@ -225,8 +236,14 @@ function standout(fan: FanSummary, born: number | null, name: (s: TeamStat) => s
       if (good && a.p.champ !== b.p.champ) return a.p.champ ? a : b;
       return (good ? b.p.z > a.p.z : b.p.z < a.p.z) ? b : a;
     });
-    const { w, l, t, champ } = star.p;
-    return `${born === null ? "The" : "Your"} ${good ? "best" : "worst"} year was ${y}, when ${name(star.s)} went ${w}-${l}${t ? `-${t}` : ""}${champ ? " and won it all" : ""}`;
+    // The worst year is the teams' worst together. One of them may well have had a worse one of its own.
+    if (!good && fan.picks.length > 1) {
+      const low = seasons.filter(({ p }) => p.z < 0).sort((a, b) => a.p.z - b.p.z).slice(0, 2);
+      return `${born === null ? "The" : "Your"} teams’ worst year together was ${y}, when ${list(low.map(({ s, p }) => `${name(s)} ${went(s, p)}`))}`;
+    }
+    const champs = good ? seasons.filter(({ p }) => p.champ) : [];
+    if (champs.length > 1) return `${born === null ? "The" : "Your"} best year was ${y}, when ${list(champs.map(({ s }) => name(s)))} ${champs.length > 2 ? "all" : "both"} won it all`;
+    return `${born === null ? "The" : "Your"} ${good ? "best" : "worst"} year was ${y}, when ${name(star.s)} ${went(star.s, star.p)}${star.p.champ ? " and won it all" : ""}`;
   };
   if (best.z > 0 && verdict(fan.index).min >= 61) return tell(best.y, true);
   const told = latest(fan, born).some(({ s, t }) => titleYear(s, t) === best.y);

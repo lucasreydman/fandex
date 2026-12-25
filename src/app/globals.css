@@ -131,8 +131,21 @@ button {
 [data-boot="card"] .boot-page {
   display: none;
 }
-[data-boot="years"] .boot-years {
+[data-boot="years"] .boot-years,
+[data-boot="setup"] .boot-years,
+[data-boot="friend"] .boot-years {
   visibility: hidden;
+}
+.boot-setup {
+  display: none;
+}
+[data-boot="setup"] .boot-setup,
+[data-boot="friend"] .boot-setup {
+  display: grid;
+}
+[data-boot="friend"] .boot-new,
+[data-boot="setup"] .boot-friend {
+  display: none;
 }
 
 /* The year ruler: a native range input drawn as a tick track. */
@@ -232,6 +245,11 @@ dialog[open] {
 }
 dialog[open]::backdrop {
   animation: fade 0.28s var(--ease);
+}
+/* The first-visit setup takes the place of a stand-in that is already on screen. */
+dialog.at-once[open],
+dialog.at-once[open]::backdrop {
+  animation: none;
 }
 @keyframes rise {
   from {

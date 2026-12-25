@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { Delete, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BOX, middle, MIDDLE, seat, shoe } from "@/lib/shoe";
@@ -130,6 +131,18 @@ function YearShoe({ year, max }: { year: number | null; max: number }) {
   );
 }
 
+const STAND = "relative mx-auto min-h-[108px] w-full max-w-[420px] flex-1 [container-type:size] sm:h-[300px] sm:flex-none sm:[@media(max-height:520px)]:h-[130px]";
+
+/** The empty horseshoe while the page loads, exactly where YearEntry then puts it: below it is the room of the keys or the ruler. */
+export function YearWait() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col sm:flex-none">
+      <div className={STAND}><YearShoe year={null} max={RESTING} /></div>
+      <div className="h-[240px] shrink-0 sm:h-[80px]" />
+    </div>
+  );
+}
+
 /**
  * A birth year that starts empty. On a phone the number keys are part of the
  * sheet, so the phone's own keyboard never covers it; elsewhere the ruler sits there.
@@ -149,7 +162,7 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
   const key = "num grid min-h-11 place-items-center rounded-[10px] bg-raised text-[22px] text-ink transition-transform duration-100 active:scale-[0.97]";
   return (
     <div className="flex min-h-0 flex-1 flex-col sm:flex-none">
-      <div className="relative mx-auto min-h-[108px] w-full max-w-[420px] flex-1 [container-type:size] sm:h-[300px] sm:flex-none sm:[@media(max-height:520px)]:h-[130px]">
+      <div className={STAND}>
         <YearShoe year={year} max={max} />
         <input
           ref={input}
@@ -174,10 +187,11 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
           // The solid underline marks the focus. The type is as big as the horseshoe around it allows.
           style={{ lineHeight: 1.05, outline: "none", top: `${(MIDDLE.y / BOX.h) * 100}%`, fontSize: `max(16px, calc(min(100cqw, ${(BOX.w / BOX.h) * 100}cqh) * 0.235))` }}
         />
-        <button type="button" aria-label={`${label}: one year earlier`} className={`${step} absolute bottom-0 left-0`} disabled={year === min} onClick={() => nudge(-1)}>
+        {/* Only once there is a year to move. */}
+        <button type="button" aria-label={`${label}: one year earlier`} className={clsx(step, "absolute bottom-0 left-0", year === null && "invisible")} disabled={year === min} onClick={() => nudge(-1)}>
           <Minus size={16} strokeWidth={1.5} />
         </button>
-        <button type="button" aria-label={`${label}: one year later`} className={`${step} absolute bottom-0 right-0`} disabled={year === max} onClick={() => nudge(1)}>
+        <button type="button" aria-label={`${label}: one year later`} className={clsx(step, "absolute bottom-0 right-0", year === null && "invisible")} disabled={year === max} onClick={() => nudge(1)}>
           <Plus size={16} strokeWidth={1.5} />
         </button>
       </div>

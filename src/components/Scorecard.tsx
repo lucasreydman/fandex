@@ -6,14 +6,14 @@ import { ChevronDown } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cityLuck, standing, teamLuck } from "@/lib/engine";
-import { theirs as aboutThem } from "@/lib/share";
+import { customScoring, theirs as aboutThem } from "@/lib/share";
 import { an, comparedWith, earlyDays, fanVerdict, leftOut, list, livedLike, story, teamLine, titleShare } from "@/lib/story";
 import type { CityLuck, FanSummary, Result } from "@/lib/types";
 import { Luck } from "./bits";
 import { Horseshoe } from "./Horseshoe";
 import { SavePicture, ShareButton, ShareIcon } from "./Share";
-import { HeatLegend, Tape } from "./Tape";
-import { EASE, Logo, TitleMark, pct, record } from "./ui";
+import { HeatLegend, HockeyNote, Tape } from "./Tape";
+import { EASE, Logo, TitleMark, record } from "./ui";
 
 const asIs = (s: string) => s;
 
@@ -42,12 +42,14 @@ function CityScale({ result, fan, theirs }: { result: Result; fan: FanSummary; t
     const n = Math.round(fan.index);
     const worse = others.filter((c) => Math.round(c.index) < n).length;
     const better = others.filter((c) => Math.round(c.index) > n).length;
+    // Last of all, and still luckier than a percent or two: say where those come from.
+    const bottom = single && others.length > 0 && better === others.length;
     // Mixed cities can lean the other way from single fans near the middle: then the counts would only argue with the number.
     const agrees = n >= 50 ? worse >= better : better >= worse;
     return {
       // Nobody at either end has lived like anyone else.
       twin: near.length && worse && better ? near.reduce((a, c) => (gap(c) < gap(a) ? c : a)) : null,
-      tally: !others.length || !agrees ? null : `${worse || "No"} other ${single ? (worse === 1 ? "team" : "teams") : worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
+      tally: !others.length || !agrees ? null : bottom ? `No other team had it worse. Fans of your own team count as half, which makes it ${n}%` : `${worse || "No"} other ${single ? (worse === 1 ? "team" : "teams") : worse === 1 ? "city" : "cities"} had it worse, ${better || "none"} had it better`,
     };
   }, [cities, fan]);
   const ref = useRef<HTMLDivElement>(null);
@@ -113,7 +115,7 @@ function CityScale({ result, fan, theirs }: { result: Result; fan: FanSummary; t
         <motion.span
           className="pointer-events-none absolute bottom-0 top-0 flex flex-col items-center"
           initial={false}
-          animate={{ left: youX, opacity: crowded ? 0.25 : 1 }}
+          animate={{ left: `${fan.index}%`, opacity: crowded ? 0.25 : 1 }}
           transition={{ duration: 0.4, ease: EASE }}
           style={{ x: "-50%" }}
         >
@@ -139,7 +141,7 @@ function CityScale({ result, fan, theirs }: { result: Result; fan: FanSummary; t
       {/* Both lines share one space, so reading a mark never changes the card's height. */}
       <div className="mt-2 grid min-h-10 text-pretty text-[13px] leading-5 text-ink-2 *:[grid-area:1/1]">
         <p className={clsx(active && "invisible")}>
-          {tally}
+          {tally && say(tally)}
           {twin && <>{tally && ". "}{say("You’ve")} lived like <span className="text-ink">{livedLike(twin, leagues.length)}</span></>}
         </p>
         {active && <p><span className="text-ink">{active.name}</span> · {one ? place(result, active) : cityTeams(active)}</p>}
@@ -160,7 +162,7 @@ function cityTeams(city: CityLuck): string {
   return n > 5 ? `${n} teams in these leagues` : list(city.teams.map((s) => s.team.nick));
 }
 
-function Stat({ label, value, lead, note, children }: { label: string; value?: number; lead?: string | null; note: string; children?: React.ReactNode }) {
+function Stat({ label, value, lead, note, children }: { label: string; value?: number; lead?: string | null; note?: string; children?: React.ReactNode }) {
   return (
     <div className="min-w-0 py-4">
       <div className="text-[13px] leading-5 text-ink-2">{label}</div>
@@ -168,14 +170,14 @@ function Stat({ label, value, lead, note, children }: { label: string; value?: n
         {children ?? <NumberFlow value={value ?? 0} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />}
       </div>
       {lead && <div className="mt-2 text-[15px] leading-5 text-ink">{lead}</div>}
-      <div className={lead ? "mt-0.5 text-[12px] leading-4 text-ink-3" : "mt-2 text-[12px] leading-4 text-ink-3"}>{note}</div>
+      {note && <div className={lead ? "mt-0.5 text-[12px] leading-4 text-ink-3" : "mt-2 text-[12px] leading-4 text-ink-3"}>{note}</div>}
     </div>
   );
 }
 
 const ACTION = "flex h-9 items-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[14px] font-medium transition-[background-color,transform,opacity] duration-150 active:scale-[0.98]";
 
-export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
+export function Scorecard({ result, fan, eraLabel, born, theirs, links, now, onTune }: {
   result: Result;
   fan: FanSummary;
   eraLabel: string;
@@ -186,6 +188,8 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
   links: { page: string; picture: string };
   /** A line about the season being played, under the verdict. */
   now?: React.ReactNode;
+  /** Opens Scoring. */
+  onTune: () => void;
 }) {
   const say = theirs ? aboutThem : asIs;
   const [explained, setExplained] = useState(false);
@@ -238,6 +242,12 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
             <p id="compared-with" hidden={!explained} className="mb-4 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
             <h2 className="display text-[32px] leading-9 text-ink lg:text-[40px] lg:leading-[44px]">{v.title}</h2>
             <p className="mt-1 text-[16px] leading-6 text-ink-2">{say(early ?? v.line)}</p>
+            {customScoring(links.page.replace("/r/", "")) && (
+              <p className="mt-1 text-[13px] leading-5 text-ink-2">
+                With {theirs ? "custom" : "your own"} scoring ·{" "}
+                <button type="button" onClick={onTune} className="min-h-8 font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink">Change</button>
+              </p>
+            )}
             {now}
             <div className="mt-6"><CityScale result={result} fan={fan} theirs={theirs} /></div>
             <div className="mt-6 grid gap-y-3 text-pretty text-[17px] leading-6 text-ink">
@@ -259,7 +269,7 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
             {fan.titles > 0 && <TitleMark size={18} className="text-accent" />}
           </Stat>
         </div>
-        <Stat label="Finals lost" value={fan.finalsLost} note="Runners-up" />
+        <Stat label="Finals lost" value={fan.finalsLost} />
         <Stat label="Great seasons" value={fan.elite} note="Best 1 in 6" />
         <Stat label="Awful seasons" value={fan.dud} note="Worst 1 in 6" />
       </div>
@@ -277,8 +287,8 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
                 <div className="min-w-0">
                   <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
                   {fan.picks.length > 1 && <div className="mt-0.5 text-[13px] leading-[18px] text-ink-2">{say(teamLine(s, born, result.to))}</div>}
-                  <div className="num text-[12px] leading-4 text-ink-3">
-                    {place.replace(/^[bw]/, (c) => c.toUpperCase())} of {of} · <span className="whitespace-nowrap">{record(s.w, s.l, s.t)}<span className="max-lg:hidden"> · {pct(s.pct)}</span></span>
+                  <div className="num flex flex-wrap gap-x-3 text-[12px] leading-4 text-ink-3">
+                    <span>{place.replace(/^[bw]/, (c) => c.toUpperCase())} of {of} teams</span> <span className="whitespace-nowrap">{record(s.w, s.l, s.t)}</span>
                   </div>
                 </div>
               </div>
@@ -286,6 +296,7 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
             </li>
           ))}
         </ul>
+        <HockeyNote leagues={fan.picks.map((s) => s.team.league)} />
       </div>
     </section>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, Check, Dices, MapPin, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Dices, MapPin, Plus, Search, Undo2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -25,7 +25,7 @@ export type PickerView = League | "city";
  * more than one team in a league: then it asks which one is yours.
  */
 export function TeamBrowser({
-  teams, leagues, picks, onChange, view, setView, onComplete, trailing, className,
+  teams, leagues, picks, onChange, view, setView, onComplete, confirm = false, trailing, className,
 }: {
   teams: Team[];
   /** Leagues that have data, in display order. */
@@ -36,6 +36,8 @@ export function TeamBrowser({
   setView: (v: PickerView) => void;
   /** Called with the picks as they stand, which the caller's own state may not have caught up with yet. */
   onComplete?: (picks: Picks) => void;
+  /** There are teams to lose, so a city that has to be asked about changes nothing until Done. */
+  confirm?: boolean;
   trailing?: ReactNode;
   className?: string;
 }) {
@@ -46,6 +48,9 @@ export function TeamBrowser({
   const [dir, setDir] = useState(1);
   // The city being asked about, when it has rival teams.
   const [asking, setAsking] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Picks | null>(null);
+  const answers = draft ?? picks;
+  const answer = confirm ? setDraft : onChange;
   // Whether more leagues sit off to the right of the row.
   const [moreTabs, setMoreTabs] = useState(false);
   const metros = useMemo(() => {
@@ -69,7 +74,7 @@ export function TeamBrowser({
   const place = (v: PickerView) => (v === "city" ? leagues.length : leagues.indexOf(v));
   // What had the focus is about to go, so hand it to the list: the next Tab lands on the first choice there.
   const keepFocus = () => { if (body.current?.contains(document.activeElement)) body.current.focus({ preventScroll: true }); };
-  const go = (v: PickerView) => { keepFocus(); setDir(place(v) >= place(view) ? 1 : -1); setView(v); setQuery(""); setAsking(null); };
+  const go = (v: PickerView) => { keepFocus(); setDir(place(v) >= place(view) ? 1 : -1); setView(v); setQuery(""); setAsking(null); setDraft(null); if (draft && v !== "city") onChange(draft); };
 
   // On a narrow screen the league row scrolls, so keep the current league in sight; each league starts at the top of its list.
   useEffect(() => {
@@ -106,8 +111,8 @@ export function TeamBrowser({
 
   const chooseCity = (name: string, ts: Team[]) => {
     const { picks: next, ask } = cityPicks(ts, leagues);
-    onChange(next);
-    if (!ask.length) return onComplete?.(next);
+    if (!ask.length) { onChange(next); return onComplete?.(next); }
+    answer(next);
     keepFocus();
     setDir(1);
     setQuery("");
@@ -188,15 +193,15 @@ export function TeamBrowser({
           <>
             <button
               type="button"
-              onClick={() => { setDir(-1); setAsking(null); }}
+              onClick={() => { setDir(-1); setAsking(null); setDraft(null); }}
               className="-ml-3 flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-[background-color,color,transform] duration-150 hover:bg-raised hover:text-ink active:scale-[0.98]"
             >
               <ArrowLeft size={16} strokeWidth={1.5} /> All cities
             </button>
             <button
               type="button"
-              disabled={!leagues.some((l) => picks[l])}
-              onClick={() => onComplete?.(picks)}
+              disabled={!leagues.some((l) => answers[l])}
+              onClick={() => { if (draft) onChange(draft); onComplete?.(answers); }}
               className="ml-auto flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 text-[14px] text-ink-2 transition-[background-color,color,transform] duration-150 hover:bg-raised hover:text-ink active:scale-[0.98] disabled:opacity-40"
             >
               Done <Check size={16} strokeWidth={1.5} />
@@ -256,13 +261,13 @@ export function TeamBrowser({
                   <span className="w-[72px] shrink-0 text-[13px] text-ink-2"><LeagueLabel league={l} /></span>
                   <div className="flex min-w-0 flex-1 flex-wrap gap-1">
                     {ts.map((t) => {
-                      const on = picks[l] === t.key;
+                      const on = answers[l] === t.key;
                       return (
                         <button
                           key={t.key}
                           type="button"
                           aria-pressed={on}
-                          onClick={() => onChange({ ...picks, [l]: on ? null : t.key })}
+                          onClick={() => answer({ ...answers, [l]: on ? null : t.key })}
                           className={clsx(
                             "flex min-h-11 items-center gap-2 rounded-[8px] px-3 text-left text-[14px] leading-4 transition-[background-color,transform] duration-150 active:scale-[0.98]",
                             on ? "bg-raised text-ink ring-1 ring-inset ring-ink" : "text-ink-2 hover:bg-raised",
@@ -325,6 +330,15 @@ export function TeamPicker({ teams, leagues, picks, onChange }: { teams: Team[];
     ref.current?.showModal();
   };
   const close = () => ref.current?.close();
+
+  // A city, a random fan or Clear takes every team at once, so the ones before are kept to go back to.
+  const [undo, setUndo] = useState<{ before: Picks; after: Picks } | null>(null);
+  const same = (a: Picks, b: Picks) => leagues.every((l) => a[l] === b[l]);
+  const replace = (after: Picks) => {
+    if (leagues.some((l) => picks[l])) setUndo({ before: undo && same(undo.after, picks) ? undo.before : picks, after });
+    onChange(after);
+  };
+  const change = (next: Picks) => (leagues.filter((l) => next[l] !== picks[l]).length > 1 ? replace(next) : onChange(next));
 
   useEffect(() => {
     const d = ref.current;
@@ -411,12 +425,17 @@ export function TeamPicker({ teams, leagues, picks, onChange }: { teams: Team[];
         <button type="button" onClick={() => open("city")} className="flex h-8 items-center gap-2 transition-colors duration-150 hover:text-ink">
           <MapPin size={16} strokeWidth={1.5} /> Pick a whole city
         </button>
-        <button type="button" onClick={() => onChange(randomPicks(teams, leagues))} className="flex h-8 items-center gap-2 transition-colors duration-150 hover:text-ink">
+        <button type="button" onClick={() => replace(randomPicks(teams, leagues))} className="flex h-8 items-center gap-2 transition-colors duration-150 hover:text-ink">
           <Dices size={16} strokeWidth={1.5} /> Random fan
         </button>
         {count > 0 && (
-          <button type="button" onClick={() => onChange({ ...EMPTY_PICKS })} className="flex h-8 items-center gap-2 transition-colors duration-150 hover:text-ink">
+          <button type="button" onClick={() => replace({ ...EMPTY_PICKS })} className="flex h-8 items-center gap-2 transition-colors duration-150 hover:text-ink">
             <X size={16} strokeWidth={1.5} /> Clear
+          </button>
+        )}
+        {undo && same(undo.after, picks) && !same(undo.before, picks) && (
+          <button type="button" onClick={() => { onChange(undo.before); setUndo(null); }} className="flex h-8 items-center gap-2 font-medium text-ink">
+            <Undo2 size={16} strokeWidth={1.5} /> Undo
           </button>
         )}
       </div>
@@ -431,7 +450,8 @@ export function TeamPicker({ teams, leagues, picks, onChange }: { teams: Team[];
           teams={teams}
           leagues={leagues}
           picks={picks}
-          onChange={onChange}
+          onChange={change}
+          confirm={count > 0}
           view={view}
           setView={setView}
           onComplete={close}
