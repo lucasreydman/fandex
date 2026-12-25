@@ -2,6 +2,7 @@
 
 import { Delete, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { BOX, middle, MIDDLE, seat, shoe } from "@/lib/shoe";
 import type { Mode, State } from "@/lib/state";
 import { Segmented } from "./ui";
 
@@ -111,6 +112,24 @@ export function typedYear(text: string, min: number, max: number): number | null
   return text.length === 4 && n >= min && n <= max ? n : null;
 }
 
+/** The logo's horseshoe until there is a year. Then it takes a seat for every season since. */
+function YearShoe({ year, max }: { year: number | null; max: number }) {
+  const s = shoe(1, year === null ? 7 : max - year + 1);
+  return (
+    <svg key={year ?? "none"} viewBox={`0 0 ${BOX.w} ${BOX.h}`} aria-hidden className="absolute inset-0 size-full">
+      {Array.from({ length: s.seats }, (_, i) => (
+        <path key={i} d={seat(s, 0, i)} className={year === null ? "fill-ink" : "seat fill-ink"} style={{ animationDelay: `${Math.round((i / s.seats) * 400)}ms` }} />
+      ))}
+      {year === null ? Array.from({ length: 7 }, (_, i) => { const { x, y } = middle(s, 0, i); return <circle key={i} cx={x} cy={y} r="10" fill="var(--card)" />; }) : (
+        <g className="fill-ink text-[15px] font-medium">
+          <text x="72" y="15" textAnchor="end">{year}</text>
+          {year < max && <text x="288" y="15">{max}</text>}
+        </g>
+      )}
+    </svg>
+  );
+}
+
 /**
  * A birth year that starts empty. On a phone the number keys are part of the
  * sheet, so the phone's own keyboard never covers it; elsewhere the ruler sits there.
@@ -130,7 +149,8 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
   const key = "num grid min-h-11 place-items-center rounded-[10px] bg-raised text-[22px] text-ink transition-transform duration-100 active:scale-[0.97]";
   return (
     <div className="flex min-h-0 flex-1 flex-col sm:flex-none">
-      <div className="flex items-center gap-3">
+      <div className="relative mx-auto min-h-[150px] w-full max-w-[420px] flex-1 [container-type:size] sm:h-[300px] sm:flex-none">
+        <YearShoe year={year} max={max} />
         <input
           ref={input}
           type="text"
@@ -150,22 +170,20 @@ export function YearEntry({ text, onText, onEnter, min, max, label }: { text: st
               nudge(e.key === "ArrowUp" ? 1 : -1);
             }
           }}
-          className="display w-[4.1ch] rounded-none border-b-2 border-dashed border-line-2 bg-transparent text-[72px] text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 placeholder:opacity-50 hover:border-ink-3 focus:border-solid focus:border-ink sm:text-[88px] sm:[@media(max-height:520px)]:text-[56px]"
-          // The solid underline marks the focus.
-          style={{ lineHeight: 1.05, outline: "none" }}
+          className="display absolute left-1/2 w-[4.2ch] -translate-x-1/2 -translate-y-1/2 rounded-none border-b-2 border-dashed border-line-2 bg-transparent text-center text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 placeholder:opacity-60 hover:border-ink-3 focus:border-solid focus:border-ink"
+          // The solid underline marks the focus. The type is as big as the horseshoe around it allows.
+          style={{ lineHeight: 1.05, outline: "none", top: `${(MIDDLE.y / BOX.h) * 100}%`, fontSize: `max(16px, calc(min(100cqw, ${(BOX.w / BOX.h) * 100}cqh) * 0.235))` }}
         />
-        <div className="flex gap-2">
-          <button type="button" aria-label={`${label}: one year earlier`} className={step} disabled={year === min} onClick={() => nudge(-1)}>
-            <Minus size={16} strokeWidth={1.5} />
-          </button>
-          <button type="button" aria-label={`${label}: one year later`} className={step} disabled={year === max} onClick={() => nudge(1)}>
-            <Plus size={16} strokeWidth={1.5} />
-          </button>
-        </div>
+        <button type="button" aria-label={`${label}: one year earlier`} className={`${step} absolute bottom-0 left-0`} disabled={year === min} onClick={() => nudge(-1)}>
+          <Minus size={16} strokeWidth={1.5} />
+        </button>
+        <button type="button" aria-label={`${label}: one year later`} className={`${step} absolute bottom-0 right-0`} disabled={year === max} onClick={() => nudge(1)}>
+          <Plus size={16} strokeWidth={1.5} />
+        </button>
       </div>
-      <p role="status" className="mt-2 h-5 text-[13px] leading-5 text-bad">{outside && `Pick a year from ${min} to ${max}`}</p>
+      <p role="status" className="mt-1 h-5 text-center text-[13px] leading-5 text-bad">{outside && `Pick a year from ${min} to ${max}`}</p>
       {phone ? (
-        <div role="group" aria-label="Number keys" className="mt-2 grid max-h-[300px] min-h-[200px] flex-1 grid-cols-3 grid-rows-4 gap-2">
+        <div role="group" aria-label="Number keys" className="mt-1 grid h-[212px] shrink-0 grid-cols-3 grid-rows-4 gap-2">
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
             <button key={d} type="button" className={key} onClick={() => press(d)}>{d}</button>
           ))}

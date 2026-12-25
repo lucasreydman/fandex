@@ -7,6 +7,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { contrast } from "@/lib/color";
 import { LEAGUE_MARK } from "@/lib/leagues";
 import { sized } from "@/lib/logo";
+import { BLOCKS, PITCH_BOX, PITCH_LINES } from "@/lib/shoe";
 import type { League, Team } from "@/lib/types";
 
 export const EASE = [0.22, 1, 0.36, 1] as const;
@@ -94,16 +95,23 @@ export function LeagueLabel({ league, onInk = false }: { league: League; onInk?:
   );
 }
 
-/** The title mark: a small pennant, filled for a championship and hollow for a final that was lost. */
-export function Pennant({ size = 10, hollow = false, className }: { size?: number; hollow?: boolean; className?: string }) {
+/** The title mark: a nail hole for a championship, and a nail that never went in for a final that was lost. */
+export function TitleMark({ size = 10, hollow = false, className }: { size?: number; hollow?: boolean; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 10 10" aria-hidden className={clsx("shrink-0", className)}>
-      <path d="M1 0.5v9" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none" />
-      {hollow ? (
-        <path d="M2 1.7 8.2 3.6 2 5.5z" fill="none" stroke="currentColor" strokeWidth="1" strokeLinejoin="round" />
-      ) : (
-        <path d="M1.6 1.2 9.4 3.6 1.6 6z" fill="currentColor" />
-      )}
+      {hollow ? <circle cx="5" cy="5" r="2.3" fill="currentColor" /> : <circle cx="5" cy="5" r="3.5" fill="none" stroke="currentColor" strokeWidth="2.2" />}
+    </svg>
+  );
+}
+
+/** The logo: a lucky horseshoe that is also a stadium seen from above. */
+export function Mark({ size, className }: { size: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="12 4 176 192" aria-hidden className={clsx("shrink-0", className)}>
+      <path d={BLOCKS} fill="currentColor" fillRule="evenodd" />
+      <rect {...PITCH_BOX} fill="var(--good)" />
+      <path d={PITCH_LINES} fill="none" stroke="var(--card)" strokeWidth="4" />
+      <circle cx="100" cy="98" r="10" fill="none" stroke="var(--card)" strokeWidth="4" />
     </svg>
   );
 }
@@ -111,8 +119,8 @@ export function Pennant({ size = 10, hollow = false, className }: { size?: numbe
 export function Wordmark() {
   return (
     <span className="flex items-center gap-2 text-ink">
-      <Pennant size={16} className="text-accent" />
-      <span className="display text-[20px] tracking-[0.01em]">Fandex</span>
+      <Mark size={32} />
+      <span className="text-[24px] font-black leading-none tracking-[-0.02em]">Fandex</span>
     </span>
   );
 }

@@ -15,6 +15,7 @@ import { LEAGUES } from "@/lib/types";
 import type { BirthYear, Dataset, League, Options } from "@/lib/types";
 import { uncounted } from "@/lib/uncounted";
 import { Curve } from "./Curve";
+import { EmptyShoe } from "./Horseshoe";
 import { LinkBar } from "./LinkBar";
 import { Rankings } from "./Rankings";
 import { Scorecard } from "./Scorecard";
@@ -250,10 +251,9 @@ function Waiting() {
         <div className="display text-[24px] leading-7 text-ink">How lucky a fan you’ve been</div>
         <div className="mt-3 h-5 w-64 max-w-full rounded-[4px] bg-raised" />
       </div>
-      <div className="h-[560px] rounded-[16px] border border-line bg-card p-6 md:h-[420px] md:p-8">
-        <div className="h-5 w-32 rounded-[4px] bg-raised" />
-        <div className="mt-8 h-24 w-40 rounded-[8px] bg-raised" />
-        <div className="mt-6 h-7 w-48 rounded-[4px] bg-raised" />
+      <div className="h-[1100px] rounded-[16px] border border-line bg-card p-6 md:h-[720px] md:p-8">
+        <div className="flex h-9 items-center"><div className="h-5 w-32 rounded-[4px] bg-raised" /></div>
+        <EmptyShoe className="mt-3 block h-auto w-full max-md:-mx-4 max-md:w-[calc(100%+32px)] md:mt-2 md:max-w-[460px]" />
       </div>
     </div>
   );

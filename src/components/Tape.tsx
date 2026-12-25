@@ -7,7 +7,7 @@ import { heat } from "@/lib/color";
 import { seasonLabel } from "@/lib/engine";
 import type { League, SeasonPoint } from "@/lib/types";
 import { useScrub } from "./scrub";
-import { Pennant, pct, rating, record } from "./ui";
+import { TitleMark, pct, rating, record } from "./ui";
 
 /** A finger this many pixels from a season still means that season. */
 const TOUCH_REACH = 14;
@@ -21,7 +21,7 @@ export function seasonText(p: Point): string {
 
 /**
  * The season tape: one cell per season, red for bad years through green
- * for great ones, a pennant over every title. Columns line up across teams when
+ * for great ones, a nail hole over every title. Columns line up across teams when
  * they share the same first and last year. A tap or a click keeps a season's
  * record on show until the same one is tapped again.
  */
@@ -106,8 +106,8 @@ export function Tape({
               )}
               style={{ height, background: heat(p.z), outline: pin === p ? "1.5px solid var(--text)" : undefined, zIndex: pin === p ? 1 : undefined }}
             >
-              {p.champ && <Pennant size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink" />}
-              {p.runnerUp && !p.champ && <Pennant hollow size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink-2" />}
+              {p.champ && <TitleMark size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink" />}
+              {p.runnerUp && !p.champ && <TitleMark hollow size={9} className="absolute -top-[11px] left-1/2 -translate-x-1/2 text-ink-2" />}
             </span>
           );
         })}
@@ -129,23 +129,23 @@ export function Tape({
   );
 }
 
-export function HeatLegend() {
+export function HeatLegend({ center = false }: { center?: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 whitespace-nowrap text-[12px] leading-4 text-ink-3">
+    <div className={clsx("flex flex-wrap items-center gap-y-1 whitespace-nowrap text-[12px] leading-4 text-ink-3", center ? "justify-center gap-x-3" : "gap-x-4")}>
       <span className="flex items-center gap-2">
       <span>Awful</span>
       <span className="flex gap-0.5">
         {[-2.2, -1.4, -0.7, 0, 0.7, 1.4, 2.2].map((z) => (
-          <span key={z} className="h-3 w-4 rounded-[2px]" style={{ background: heat(z) }} />
+          <span key={z} className={clsx("h-3 rounded-[2px]", center ? "w-3" : "w-4")} style={{ background: heat(z) }} />
         ))}
       </span>
       <span>Great</span>
       </span>
       <span className="flex items-center gap-1 text-ink-2">
-        <Pennant size={9} /> title
+        <TitleMark size={9} /> title
       </span>
       <span className="flex items-center gap-1 text-ink-2">
-        <Pennant hollow size={9} /> lost the final
+        <TitleMark hollow size={9} /> lost the final
       </span>
     </div>
   );

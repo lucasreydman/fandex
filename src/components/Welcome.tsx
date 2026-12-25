@@ -82,9 +82,9 @@ export function Welcome({
     <dialog
       ref={ref}
       aria-label="Set up Fandex"
-      className="m-auto w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]"
+      className="m-auto max-h-none w-[min(920px,calc(100vw-24px))] rounded-[16px] border border-line bg-card p-0 text-ink shadow-[var(--shadow)]"
     >
-      <div className="flex h-[min(700px,calc(100dvh-32px))] flex-col">
+      <div className="flex h-[min(700px,calc(100dvh-32px))] max-sm:h-[calc(100dvh-24px)] flex-col">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-6 max-sm:px-4 [@media(max-height:520px)]:h-11">
           <Wordmark />
           <span className="num text-[12px] text-ink-3">Step {step} of 2</span>
@@ -99,12 +99,12 @@ export function Welcome({
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
         {step === 1 ? (
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-6 sm:px-10 sm:py-8 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3">
-            <h2 className="display text-[34px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]">What year were you born</h2>
-            <p className="mt-3 max-w-[32rem] text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-5 text-center sm:px-10 sm:py-6 sm:[justify-content:safe_center] [@media(max-height:520px)]:py-3">
+            <h2 className="display text-[29px] leading-[1.05] text-ink sm:text-[44px] [@media(max-height:520px)]:text-[28px]">What year were you born</h2>
+            <p className="mx-auto mt-2 max-w-[32rem] text-balance text-[15px] leading-[22px] text-ink-2 max-[359px]:hidden [@media(max-height:520px)]:hidden">
               Fandex adds up every season your teams have played since. You can switch to all time or any span of years afterwards
             </p>
-            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-6 sm:flex-none [@media(max-height:520px)]:mt-2">
+            <div className="mt-4 flex min-h-0 flex-1 flex-col sm:mt-5 sm:flex-none [@media(max-height:520px)]:mt-2">
               <YearEntry text={typed} onText={setTyped} onEnter={next} min={min} max={max} label="Birth year" />
             </div>
           </div>

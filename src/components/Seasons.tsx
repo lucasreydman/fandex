@@ -7,7 +7,7 @@ import { heat } from "@/lib/color";
 import { seasonLabel } from "@/lib/engine";
 import type { League, Result, TeamStat } from "@/lib/types";
 import { HeatLegend, seasonText } from "./Tape";
-import { LeagueLabel, Logo, Pennant, Segmented } from "./ui";
+import { LeagueLabel, Logo, TitleMark, Segmented } from "./ui";
 
 /** One season of one team. Kept as a key and a year so it survives a change of years. */
 type Spot = { key: string; y: number };
@@ -179,7 +179,7 @@ const SeasonRow = memo(function SeasonRow({ s, years, cell, mine, on, pinned }: 
               className="grid h-6 flex-1 scroll-mb-4 scroll-ml-[170px] scroll-mt-[150px] place-items-center rounded-[2px] transition-[background-color] duration-300 sm:scroll-ml-[194px]"
               style={{ minWidth: cell, background: heat(p.z), outline: on === y || pinned === y ? "1.5px solid var(--text)" : undefined }}
             >
-              {(p.champ || p.runnerUp) && <Pennant hollow={!p.champ} size={cell > 10 ? 10 : 8} className={Math.abs(p.z) > 1.2 ? "text-white" : "text-ink"} />}
+              {(p.champ || p.runnerUp) && <TitleMark hollow={!p.champ} size={cell > 10 ? 10 : 8} className={Math.abs(p.z) > 1.2 ? "text-white" : "text-ink"} />}
             </span>
           );
         })}

@@ -1,21 +1,27 @@
-import { draw, INK2, Name, Sheet, Strip, WIDE } from "./r/picture";
+import { side } from "@/lib/side";
+import { draw, INK2, Name, Sheet, Shoe, WIDE } from "./r/picture";
 
 export const alt = "Fandex: how lucky a sports fan are you?";
 export const size = WIDE;
 export const contentType = "image/png";
 
-// A strip of seasons, red for bad years and green for good, the way the site draws a team's history.
-const TAPE = [-1.6, -0.9, -0.2, 0.4, -1.1, 0.3, 1.2, 1.9, 0.8, 1.5, 2.1, 0.6, -0.4, 0.9, 1.7, 0.2, -0.8, -1.5, 0.5, 1.3];
-
 export default function Image() {
+  // A real fan's seasons, with the number left for you to find out.
+  const fan = side("1990/nfl-nyj.nba-ny.mlb-nyy.nhl-nyr")!;
   return draw(
-    <Sheet padding={72}>
-      <Name size={44} />
-      <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ fontFamily: "Condensed", fontWeight: 600, fontSize: 124, lineHeight: 1 }}>How lucky a fan are you?</div>
-        <div style={{ fontSize: 36, color: INK2, marginTop: 20 }}>Pick your teams and see how many fans had it worse</div>
+    <Sheet padding={40}>
+      <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between" }}>
+        <Shoe side={fan} width={496}>
+          <div style={{ fontWeight: 900, fontSize: 220, lineHeight: 0.92 }}>?</div>
+        </Shoe>
+        <div style={{ display: "flex", flexDirection: "column", width: 570, height: "100%", justifyContent: "space-between" }}>
+          <Name size={52} />
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            <div style={{ fontWeight: 900, fontSize: 104, lineHeight: 0.98, letterSpacing: "-0.02em" }}>How lucky a fan are you?</div>
+            <div style={{ fontSize: 36, lineHeight: 1.25, color: INK2, marginTop: 24 }}>Pick your teams and see how many fans had it worse</div>
+          </div>
+        </div>
       </div>
-      <Strip series={TAPE.map((z, y) => ({ y, z, champ: false }))} first={0} last={TAPE.length - 1} width={1056} height={60} />
     </Sheet>,
   );
 }

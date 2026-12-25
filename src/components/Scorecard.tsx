@@ -9,9 +9,11 @@ import { cityLuck, standing, teamLuck } from "@/lib/engine";
 import { theirs as aboutThem } from "@/lib/share";
 import { an, comparedWith, earlyDays, fanVerdict, leftOut, list, livedLike, story, teamLine, titleShare } from "@/lib/story";
 import type { CityLuck, FanSummary, Result } from "@/lib/types";
+import { Luck } from "./bits";
+import { Horseshoe } from "./Horseshoe";
 import { SavePicture, ShareButton, ShareIcon } from "./Share";
 import { HeatLegend, Tape } from "./Tape";
-import { EASE, Logo, Pennant, pct, record } from "./ui";
+import { EASE, Logo, TitleMark, pct, record } from "./ui";
 
 const asIs = (s: string) => s;
 
@@ -214,32 +216,34 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
             </ShareButton>
           </span>
         </div>
-        <div className="mt-6 grid items-end gap-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:gap-12">
-          <div>
-            <p className="text-[17px] leading-6 text-ink">Luckier than</p>
-            <div className="mt-3 flex items-baseline gap-1">
-              <NumberFlow value={n} className="display text-[112px] text-ink [--number-flow-mask-height:0.06em] md:text-[136px]" style={{ lineHeight: 0.86 }} />
-              <span className="display text-[44px] text-ink-3 md:text-[52px]">%</span>
-            </div>
-            <button
-              type="button"
-              aria-expanded={explained}
-              aria-controls="compared-with"
-              onClick={() => setExplained(!explained)}
-              className="-mt-0.5 flex min-h-10 items-center gap-1.5 pr-4 text-left text-[17px] leading-6 text-ink"
-            >
-              of fans
-              <ChevronDown size={16} strokeWidth={1.5} className={clsx("text-ink-2 transition-transform duration-200", explained && "rotate-180")} />
-            </button>
-            <p id="compared-with" hidden={!explained} className="mb-1 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
-            <h2 className="mt-3 text-[28px] font-medium leading-8 text-ink">{v.title}</h2>
-            <p className="mt-1 text-[15px] leading-[22px] text-ink-2">{say(early ?? v.line)}</p>
+        <div className="mt-3 grid items-center gap-x-12 md:mt-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-16">
+          <Horseshoe tiers={fan.picks} first={first} last={last} n={n} className="mx-auto w-full max-w-[460px] max-md:-mx-4 max-md:w-auto max-md:max-w-none">
+            <Luck
+              n={<NumberFlow value={n} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 0.86 }} />}
+              of={(
+                <button
+                  type="button"
+                  aria-expanded={explained}
+                  aria-controls="compared-with"
+                  onClick={() => setExplained(!explained)}
+                  className="pointer-events-auto -mb-2 flex min-h-10 items-center gap-1 px-3"
+                >
+                  <span className="ml-1">of fans</span>
+                  <ChevronDown size={16} strokeWidth={2} className={clsx("text-ink-2 transition-transform duration-200", explained && "rotate-180")} />
+                </button>
+              )}
+            />
+          </Horseshoe>
+          <div className="max-md:mt-3">
+            <p id="compared-with" hidden={!explained} className="mb-4 text-pretty text-[13px] leading-5 text-ink-2">{comparedWith(result, fan)}</p>
+            <h2 className="display text-[32px] leading-9 text-ink lg:text-[40px] lg:leading-[44px]">{v.title}</h2>
+            <p className="mt-1 text-[16px] leading-6 text-ink-2">{say(early ?? v.line)}</p>
             {now}
+            <div className="mt-6"><CityScale result={result} fan={fan} theirs={theirs} /></div>
+            <div className="mt-6 grid gap-y-3 text-pretty text-[17px] leading-6 text-ink">
+              {lines.map((l) => <p key={l}>{l}</p>)}
+            </div>
           </div>
-          <CityScale result={result} fan={fan} theirs={theirs} />
-        </div>
-        <div className="mt-8 grid gap-x-12 gap-y-3 text-pretty text-[17px] leading-6 text-ink lg:grid-cols-3">
-          {lines.map((l) => <p key={l}>{l}</p>)}
         </div>
         {uncounted.length > 0 && (
           <div className="mt-6 grid gap-1 text-[13px] leading-5 text-ink-2">
@@ -252,7 +256,7 @@ export function Scorecard({ result, fan, eraLabel, born, theirs, links, now }: {
         <div className="col-span-3 md:col-span-1">
           <Stat label="Titles" lead={titles.share && say(titles.share)} note={titles.average}>
             <NumberFlow value={fan.titles} className="[--number-flow-mask-height:0.06em]" style={{ lineHeight: 1 }} />
-            {fan.titles > 0 && <Pennant size={18} className="text-accent" />}
+            {fan.titles > 0 && <TitleMark size={18} className="text-accent" />}
           </Stat>
         </div>
         <Stat label="Finals lost" value={fan.finalsLost} note="Runners-up" />

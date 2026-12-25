@@ -3,39 +3,42 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
-  --bg: #f6f5f2;
-  --card: #fdfcfa;
-  --raised: #eeece7;
-  --text: #1b1a17;
-  --text-2: #57534c;
-  --text-3: #6c675e;
-  --line: rgb(27 26 23 / 0.1);
-  --line-2: rgb(27 26 23 / 0.18);
-  --accent: #c8361d;
+  --bg: #dfe6ea;
+  --card: #ecf1f4;
+  --raised: #d2dce2;
+  --text: #12222d;
+  --text-2: #3f505b;
+  --text-3: #4c5d68;
+  --line: rgb(18 34 45 / 0.14);
+  --line-2: rgb(18 34 45 / 0.26);
+  --accent: #12824a;
   --accent-ink: #ffffff;
-  /* The scale every chart shares: green for good, red for bad, the page's own grey for average. */
-  --good: #1c8a55;
-  --bad: #c8361d;
-  --heat-0: #e6e3dc;
-  --shadow: 0 8px 24px rgb(0 0 0 / 0.08);
+  /* The scale every chart shares: green for good, red for bad, a plain seat for average. */
+  --good: #12824a;
+  --bad: #cf3d2a;
+  --heat-0: #ffffff;
+  /* A seat nobody sat in. */
+  --empty: rgb(18 34 45 / 0.07);
+  --shadow: 0 8px 24px rgb(18 34 45 / 0.14);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: #131312;
-  --card: #1a1a18;
-  --raised: #252522;
-  --text: #eeece6;
-  --text-2: #aaa69d;
-  --text-3: #928e85;
-  --line: rgb(238 236 230 / 0.09);
-  --line-2: rgb(238 236 230 / 0.18);
-  --accent: #ee6a4d;
-  --accent-ink: #16130f;
-  --good: #37a86b;
-  --bad: #e5593c;
-  --heat-0: #2c2c29;
+  --bg: #0f1a21;
+  --card: #14222b;
+  --raised: #22333e;
+  --text: #eaf1f4;
+  --text-2: #b0c0c9;
+  --text-3: #93a6b1;
+  --line: rgb(234 241 244 / 0.12);
+  --line-2: rgb(234 241 244 / 0.24);
+  --accent: #35b06e;
+  --accent-ink: #0f1a21;
+  --good: #35b06e;
+  --bad: #ff6a4f;
+  --heat-0: #3a4b55;
+  --empty: rgb(234 241 244 / 0.05);
   --shadow: 0 8px 24px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
@@ -53,8 +56,9 @@
   --color-accent-ink: var(--accent-ink);
   --color-good: var(--good);
   --color-bad: var(--bad);
-  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex), ui-monospace, monospace;
+  --font-sans: var(--font-gabarito), ui-sans-serif, system-ui, sans-serif;
+  /* Gabarito is drawn round and light, so its middle weight has to be a real step up. */
+  --font-weight-medium: 600;
   --ease-out: var(--ease);
 }
 
@@ -72,23 +76,31 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Scoreboard figures: the condensed cut of the interface family. */
+/* Headlines and scoreboard figures. */
 .display {
-  font-stretch: 68%;
-  font-weight: 600;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
   line-height: 1;
 }
 
 .num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* The stand fills from the first season to the last, once. */
+.seat {
+  animation: fade 0.24s linear backwards;
 }
 
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 4px;
+}
+/* A headline that is given the focus is not a control, and a tapped drawing already shows what was tapped. */
+:is(h1, h2, [data-pointer]):focus-visible {
+  outline: none;
 }
 
 button {
@@ -243,7 +255,8 @@ dialog[open]::backdrop {
     scroll-behavior: auto;
   }
   dialog[open],
-  dialog[open]::backdrop {
+  dialog[open]::backdrop,
+  .seat {
     animation: none;
   }
 }

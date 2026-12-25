@@ -26,9 +26,9 @@ export function contrast(a: string, b: string): number {
 
 /** Picks whichever team colour reads against the page, with ink for text placed on it. */
 export function teamAccent(color: string, alt: string, dark: boolean): { accent: string; ink: string } | null {
-  const bg = dark ? "#131312" : "#f6f5f2";
+  const bg = dark ? "#0f1a21" : "#dfe6ea";
   const ok = (c: string) => /^#[0-9a-f]{6}$/i.test(c) && contrast(c, bg) >= 3.2;
   const accent = ok(color) ? color : ok(alt) ? alt : null;
   if (!accent) return null;
-  return { accent, ink: contrast(accent, "#ffffff") >= 4.5 ? "#ffffff" : "#16130f" };
+  return { accent, ink: contrast(accent, "#ffffff") >= 4.5 ? "#ffffff" : "#0f1a21" };
 }
