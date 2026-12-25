@@ -2,35 +2,28 @@
 
 import clsx from "clsx";
 import { motion } from "motion/react";
-import { createContext, useContext, useId } from "react";
+import { createContext, useContext, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { contrast } from "@/lib/color";
 import { LEAGUE_MARK } from "@/lib/leagues";
+import { sized } from "@/lib/logo";
 import type { League, Team } from "@/lib/types";
 
 export const EASE = [0.22, 1, 0.36, 1] as const;
-export const ThemeContext = createContext<"light" | "dark">("light");
+/** Null in the page as sent, before the browser has said which it is. */
+export const ThemeContext = createContext<"light" | "dark" | null>(null);
 
-export function Logo({ team, size = 24, className }: { team: Team; size?: number; className?: string }) {
-  const theme = useContext(ThemeContext);
-  const src = theme === "dark" ? team.logoDark ?? team.logo : team.logo;
-  // No artwork in the feed for this club: a plain monogram in its place.
-  if (!src) {
-    return (
-      <span
-        aria-hidden
-        className={clsx("num grid shrink-0 place-items-center rounded-full font-medium", className)}
-        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.3)), background: team.color, color: contrast(team.color, "#ffffff") >= 4.5 ? "#ffffff" : "#16130f" }}
-      >
-        {team.abbr.slice(0, 3)}
-      </span>
-    );
-  }
+/** One picture from a league feed, small copy first and the full-size address if that one fails. */
+function Picture({ src, size, className }: { src: string; size: number; className?: string }) {
+  const [full, setFull] = useState(false);
   return (
     // Logos are served by the league data provider; plain img keeps them out of the image optimizer.
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
+      // A copy that failed before the app was running reports nothing later, so look once on arrival.
+      ref={(el) => { if (el?.complete && el.currentSrc && !el.naturalWidth) setFull(true); }}
+      src={full ? src : sized(src, size)}
+      onError={() => setFull(true)}
       alt=""
       width={size}
       height={size}
@@ -42,17 +35,53 @@ export function Logo({ team, size = 24, className }: { team: Team; size?: number
   );
 }
 
+/**
+ * Artwork that comes in a light and a dark version. Until the theme is known both are in the page and
+ * the stylesheet hides one, and a hidden lazy image is never downloaded.
+ */
+function Themed({ light, dark, size, className, lightClass }: { light: string; dark: string; size: number; className?: string; lightClass?: string }) {
+  const theme = useContext(ThemeContext);
+  if (light === dark && !lightClass) return <Picture key={light} src={light} size={size} className={className} />;
+  return (
+    <>
+      {theme !== "dark" && <Picture key={`l${light}`} src={light} size={size} className={clsx(className, lightClass, !theme && "dark:hidden")} />}
+      {theme !== "light" && <Picture key={`d${dark}`} src={dark} size={size} className={clsx(className, !theme && "hidden dark:block")} />}
+    </>
+  );
+}
+
+export function Logo({ team, size = 24, className }: { team: Team; size?: number; className?: string }) {
+  // No artwork in the feed for this club: a plain monogram in its place.
+  if (!team.logo) {
+    return (
+      <span
+        aria-hidden
+        className={clsx("num grid shrink-0 place-items-center rounded-full font-medium", className)}
+        style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.3)), background: team.color, color: contrast(team.color, "#ffffff") >= 4.5 ? "#ffffff" : "#16130f" }}
+      >
+        {team.abbr.slice(0, 3)}
+      </span>
+    );
+  }
+  return <Themed light={team.logo} dark={team.logoDark ?? team.logo} size={size} className={className} />;
+}
+
 /** A league's own mark. Renders nothing for leagues without one, so the name beside it carries on alone. */
 export function LeagueMark({ league, size = 16, onInk = false, className }: { league: League; size?: number; onInk?: boolean; className?: string }) {
-  const theme = useContext(ThemeContext);
   const mark = LEAGUE_MARK[league];
   if (!mark) return null;
+  // White artwork is drawn in ink on a light surface.
+  const ink = mark.white ? "brightness-0" : undefined;
   // On an ink-filled chip the surface is the opposite of the page, so the other artwork reads.
-  const dark = (theme === "dark") !== onInk;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={dark ? mark.dark : mark.light} alt="" width={size} height={size} loading="lazy" decoding="async" className={clsx("shrink-0 object-contain", mark.white && !dark && "brightness-0", className)} style={{ width: size, height: size }} />
-  );
+  if (onInk) return <InkMark mark={mark} size={size} className={className} ink={ink} />;
+  return <Themed light={mark.light} dark={mark.dark} size={size} className={className} lightClass={ink} />;
+}
+
+/** Ink chips live in dialogs, which only open once the theme is known. */
+function InkMark({ mark, size, className, ink }: { mark: { light: string; dark: string }; size: number; className?: string; ink?: string }) {
+  const dark = useContext(ThemeContext) !== "dark";
+  const src = dark ? mark.dark : mark.light;
+  return <Picture key={src} src={src} size={size} className={clsx(className, !dark && ink)} />;
 }
 
 /** League mark and name together, for tabs, filters and chips. */

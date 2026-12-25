@@ -2,16 +2,16 @@
 
 import clsx from "clsx";
 import { Moon, SlidersHorizontal, Sun } from "lucide-react";
-import { MotionConfig, motion } from "motion/react";
-import { useCallback, useDeferredValue, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import dynamic from "next/dynamic";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import raw from "@/data/data.json";
 import { teamAccent } from "@/lib/color";
 import { bounds, compute, curve, seasonLabel, summarize } from "@/lib/engine";
 import { defaults, encode, hasTeams, hasView, open, reduce, save, serialize, stored, toOptions, visible } from "@/lib/state";
 import type { State, Tab } from "@/lib/state";
 import { LEAGUES } from "@/lib/types";
-import type { Dataset } from "@/lib/types";
-import { Cities } from "./Cities";
+import type { Dataset, League } from "@/lib/types";
 import { Curve } from "./Curve";
 import { LinkBar } from "./LinkBar";
 import { Rankings } from "./Rankings";
@@ -25,9 +25,18 @@ import { YearDial } from "./YearDial";
 
 const data = raw as unknown as Dataset;
 const { min: MIN, max: MAX } = bounds(data);
+const DEFAULT = JSON.stringify(toOptions(defaults(MAX), MIN, MAX));
 const THEME_KEY = "fandex:theme";
 /** Pause after the last change before the address and the saved copy are written, in ms. */
 const SETTLE = 250;
+// The map is a third of the data on this page and only one tab draws it, so it comes when it is wanted.
+const loadCities = () => import("./Cities").then((m) => m.Cities, () => MapMissing);
+const Cities = dynamic(loadCities, { loading: () => <div className="aspect-[4/3] rounded-[16px] border border-line bg-card lg:mr-[364px]" /> });
+
+function MapMissing() {
+  return <p className="py-12 text-center text-[14px] text-ink-2">The map didn’t load. Reload the page to try again</p>;
+}
+
 /** Leagues with data, in display order. */
 const AVAILABLE = LEAGUES.filter((l) => data.leagues[l]);
 
@@ -46,7 +55,9 @@ export function App() {
   const [session, dispatch] = useReducer(reduce, null, () => ({ mine: defaults(MAX), link: null, showing: "mine" as const, chosen: false }));
   const state = visible(session);
   const [ready, setReady] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  /** True when the visitor is not the default fan the page was sent with. */
+  const [own, setOwn] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark" | null>(null);
   const [tuning, setTuning] = useState(false);
   const [welcome, setWelcome] = useState(false);
 
@@ -54,7 +65,8 @@ export function App() {
   const written = useRef("");
 
   // The server renders the default view; the visitor's own link or last visit takes over on load.
-  useEffect(() => {
+  // Before the browser paints, so the default fan is never seen in place of the right one.
+  useLayoutEffect(() => {
     const kept = stored();
     const session = open(window.location.search, kept ?? null, defaults(MAX), data, MIN, MAX);
     written.current = serialize(session, MAX);
@@ -63,9 +75,13 @@ export function App() {
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
     // A first visit with no shared link gets the short setup; a shared link shows what was shared.
     if (kept === null && !hasView(window.location.search)) setWelcome(true);
+    setOwn(JSON.stringify(toOptions(visible(session), MIN, MAX)) !== DEFAULT || hasTeams(visible(session)));
     setReady(true);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+  useLayoutEffect(() => {
+    if (ready) delete document.documentElement.dataset.boot;
+  }, [ready]);
 
   // The address and the saved copy follow a moment after the last change, not during a drag:
   // Safari refuses more than 100 address updates in ten seconds.
@@ -104,19 +120,7 @@ export function App() {
     try { localStorage.setItem(THEME_KEY, next); } catch { /* storage blocked */ }
   };
 
-  const options = useMemo(() => toOptions(state, MIN, MAX), [state]);
-  const deferred = useDeferredValue(options);
-  const result = useMemo(() => compute(data, deferred), [deferred]);
   const picks = useMemo(() => LEAGUES.map((l) => state.picks[l]).filter((k): k is string => !!k), [state.picks]);
-  const fan = useMemo(() => summarize(result, picks), [result, picks]);
-
-  // The birth-year curve does not depend on the dial, so dragging the dial never recomputes it.
-  const curveKey = useDeferredValue(useMemo(() => ({ picks, weights: state.weights, halfLife: state.halfLife, includeLive: state.includeLive, excludeInactive: !state.includeInactive }), [picks, state.weights, state.halfLife, state.includeLive, state.includeInactive]));
-  const points = useMemo(() => {
-    if (!curveKey.picks.length) return [];
-    const base = { from: MIN, to: MAX, includeLive: curveKey.includeLive, weights: curveKey.weights, halfLife: curveKey.halfLife, excludeInactive: curveKey.excludeInactive };
-    return curve(data, base, curveKey.picks, MIN, MAX - 2);
-  }, [curveKey]);
 
   const lead = picks.length ? data.teams.find((t) => t.key === picks[0]) : undefined;
   const accent = state.teamColors && lead ? teamAccent(lead.color, lead.alt, theme === "dark") : null;
@@ -128,14 +132,11 @@ export function App() {
   const allTimeNote = starts.length ? `Every season on record: ${list(starts.map((s) => `${s.l} from ${s.y}`))}` : "";
   const NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
   const intro = `${(NUMBER[AVAILABLE.length] ?? String(AVAILABLE.length)).replace(/^./, (c) => c.toUpperCase())} North American pro leagues, from baseball in ${MIN} to today, scored so a baseball dynasty and a hockey dynasty can be compared. Set your years and pick your teams to see how good you’ve had it`;
-  const eraLabel = state.mode === "all" ? "all time" : state.mode === "custom" ? `${options.from} to ${options.to}` : `since ${options.from}`;
   const live = LEAGUES.flatMap((l) => {
     const s = data.leagues[l]?.seasons.at(-1);
     return s?.live ? [`${l} ${seasonLabel(l, s.y)}`] : [];
   });
   const liveNote = live.length ? `Under way now: ${list(live)}. Unfinished seasons are left out unless you switch this on` : "No season is in progress right now";
-  const top = result.teams[0];
-  const bottom = result.teams[result.teams.length - 1];
 
   return (
     <ThemeContext.Provider value={theme}>
@@ -169,88 +170,148 @@ export function App() {
                 />
               </div>
             )}
-            <motion.section
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: EASE }}
-              className="pb-12 pt-12 lg:pt-16"
-            >
+            {!ready && <Waiting />}
+            <div className="boot-page">
+            <section className="pb-12 pt-12 lg:pt-16">
               <h1 className="display text-[44px] leading-[1.02] tracking-[-0.01em] text-ink sm:text-[64px]">Every season, one scale</h1>
               <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">
                 {intro}
               </p>
-              <div className="mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-2">
+              <div className="boot-years mt-10 grid gap-x-16 gap-y-10 lg:grid-cols-2">
                 <YearDial state={state} set={set} min={MIN} max={MAX} allTimeNote={allTimeNote} />
                 <TeamPicker teams={data.teams} leagues={AVAILABLE} picks={state.picks} onChange={(p) => set({ picks: p })} />
               </div>
-            </motion.section>
-
-            <div id="card" className="grid scroll-mt-20 gap-6">
-              {fan ? (
-                <>
-                  <Scorecard result={result} fan={fan} eraLabel={eraLabel} />
-                  {state.mode === "birth" && points.length > 1 && (
-                    <Curve points={points} current={state.year} onPick={(y) => set({ year: y })} />
-                  )}
-                </>
-              ) : (
-                <section className="flex flex-col items-start gap-6 rounded-[16px] border border-line bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
-                  <div>
-                    <h2 className="text-[20px] font-medium leading-7 text-ink">Pick a team to get your number</h2>
-                    <p className="mt-1 text-[15px] text-ink-2">One is enough. Add a team in each league you follow for the full picture</p>
-                  </div>
-                  {top && bottom && (
-                    <div className="flex flex-wrap gap-x-10 gap-y-4">
-                      {[{ s: top, label: `Luckiest fans ${eraLabel}` }, { s: bottom, label: "Unluckiest" }].map(({ s, label }) => (
-                        <div key={label} className="flex items-center gap-3">
-                          <Logo team={s.team} size={40} />
-                          <div>
-                            <div className="text-[13px] leading-5 text-ink-3">{label}</div>
-                            <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-            </div>
-
-            <section className="mt-16" aria-label="Explore">
-              <div role="tablist" aria-label="Views" className="flex gap-6 border-b border-line">
-                {TABS.map((t) => {
-                  const active = state.tab === t.value;
-                  return (
-                    <button
-                      key={t.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => set({ tab: t.value })}
-                      className={clsx("relative h-11 text-[15px] transition-colors duration-150", active ? "font-medium text-ink" : "text-ink-2 hover:text-ink")}
-                    >
-                      {t.label}
-                      {active && <motion.span layoutId="tab-line" className="absolute inset-x-0 -bottom-px h-[2px] bg-ink" transition={{ duration: 0.3, ease: EASE }} />}
-                    </button>
-                  );
-                })}
-                <span className="num ml-auto hidden self-center text-[12px] text-ink-3 sm:block">
-                  {result.teams.length} teams · {eraLabel}
-                </span>
-              </div>
-              <motion.div key={state.tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="pt-6">
-                {state.tab === "rankings" && <Rankings result={result} picks={picks} leagues={counted} includeInactive={state.includeInactive} onIncludeInactive={(v) => set({ includeInactive: v })} />}
-                {state.tab === "seasons" && <Seasons result={result} picks={picks} leagues={counted} />}
-                {state.tab === "cities" && <Cities result={result} picks={picks} />}
-              </motion.div>
             </section>
-          </main>
 
+            {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them. */}
+            <div className="boot-years">
+            <Board key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} />
+            </div>
+            </div>
+          </main>
 
           <Welcome open={welcome} teams={data.teams} leagues={AVAILABLE} state={state} set={set} min={MIN} max={MAX} onDone={finishWelcome} />
           <Tune open={tuning} onClose={() => setTuning(false)} state={state} set={set} liveNote={liveNote} leagues={AVAILABLE} />
         </div>
       </MotionConfig>
     </ThemeContext.Provider>
+  );
+}
+
+/** Stands in for the result, at its size, while the visitor's own is on its way. See lib/boot.ts. */
+function Waiting() {
+  return (
+    <div className="boot-card" aria-hidden>
+      <div className="pb-6 pt-6 sm:pt-8">
+        <div className="display text-[24px] leading-7 text-ink">Every season, one scale</div>
+        <div className="mt-3 h-5 w-64 max-w-full rounded-[4px] bg-raised" />
+      </div>
+      <div className="h-[560px] rounded-[16px] border border-line bg-card p-6 md:h-[420px] md:p-8">
+        <div className="h-5 w-32 rounded-[4px] bg-raised" />
+        <div className="mt-8 h-24 w-40 rounded-[8px] bg-raised" />
+        <div className="mt-6 h-7 w-48 rounded-[4px] bg-raised" />
+      </div>
+    </div>
+  );
+}
+
+/** Everything worked out from the years and teams: the result, then the tabs. */
+function Board({ state, set, picks, counted, whole }: {
+  state: State;
+  set: (patch: Partial<State>) => void;
+  picks: string[];
+  /** Leagues that are scored, in display order. */
+  counted: League[];
+  /** True for the page as sent, which arrives with everything on it. */
+  whole: boolean;
+}) {
+  const options = useMemo(() => toOptions(state, MIN, MAX), [state]);
+  const deferred = useDeferredValue(options);
+  const result = useMemo(() => compute(data, deferred), [deferred]);
+  const fan = useMemo(() => summarize(result, picks), [result, picks]);
+
+  // The result is painted first. The chart and the tabs, which take longer, follow right behind it.
+  const rest = useDeferredValue(true, whole);
+
+  // The birth-year curve does not depend on the dial, so dragging the dial never recomputes it.
+  const charted = state.mode === "birth";
+  const curveKey = useDeferredValue(useMemo(() => ({ picks: charted ? picks : [], leagues: counted, weights: state.weights, halfLife: state.halfLife, includeLive: state.includeLive, excludeInactive: !state.includeInactive }), [charted, picks, counted, state.weights, state.halfLife, state.includeLive, state.includeInactive]));
+  const points = useMemo(() => {
+    if (!rest || !curveKey.picks.length) return [];
+    const { picks, ...scoring } = curveKey;
+    return curve(data, { from: MIN, to: MAX, ...scoring }, picks, MIN, MAX - 2);
+  }, [curveKey, rest]);
+
+  const eraLabel = state.mode === "all" ? "all time" : state.mode === "custom" ? `${options.from} to ${options.to}` : `since ${options.from}`;
+  const top = result.teams[0];
+  const bottom = result.teams[result.teams.length - 1];
+
+  return (
+    <>
+      <div id="card" className="grid scroll-mt-20 gap-6">
+        {fan ? (
+          <>
+            <Scorecard result={result} fan={fan} eraLabel={eraLabel} />
+            {charted && points.length > 1 && (
+              <Curve points={points} current={state.year} onPick={(y) => set({ year: y })} />
+            )}
+          </>
+        ) : (
+          <section className="flex flex-col items-start gap-6 rounded-[16px] border border-line bg-card p-6 md:flex-row md:items-center md:justify-between md:p-8">
+            <div>
+              <h2 className="text-[20px] font-medium leading-7 text-ink">Pick a team to get your number</h2>
+              <p className="mt-1 text-[15px] text-ink-2">One is enough. Add a team in each league you follow for the full picture</p>
+            </div>
+            {top && bottom && (
+              <div className="flex flex-wrap gap-x-10 gap-y-4">
+                {[{ s: top, label: `Luckiest fans ${eraLabel}` }, { s: bottom, label: "Unluckiest" }].map(({ s, label }) => (
+                  <div key={label} className="flex items-center gap-3">
+                    <Logo team={s.team} size={40} />
+                    <div>
+                      <div className="text-[13px] leading-5 text-ink-3">{label}</div>
+                      <div className="text-[15px] leading-5 text-ink">{s.team.name}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+      </div>
+
+      {rest && <section className="mt-16" aria-label="Explore">
+        <div role="tablist" aria-label="Views" className="flex gap-6 border-b border-line">
+          {TABS.map((t) => {
+            const active = state.tab === t.value;
+            return (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => set({ tab: t.value })}
+                onPointerEnter={t.value === "cities" ? loadCities : undefined}
+                onFocus={t.value === "cities" ? loadCities : undefined}
+                className={clsx("relative h-11 text-[15px] transition-colors duration-150", active ? "font-medium text-ink" : "text-ink-2 hover:text-ink")}
+              >
+                {t.label}
+                {active && <motion.span layoutId="tab-line" className="absolute inset-x-0 -bottom-px h-[2px] bg-ink" transition={{ duration: 0.3, ease: EASE }} />}
+              </button>
+            );
+          })}
+          <span className="num ml-auto hidden self-center text-[12px] text-ink-3 sm:block">
+            {result.teams.length} teams · {eraLabel}
+          </span>
+        </div>
+        {/* Tabs fade in when switched, never on arrival: the page has to be readable before any script runs. */}
+        <AnimatePresence initial={false}>
+        <motion.div key={state.tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ display: "none", transition: { duration: 0 } }} transition={{ duration: 0.3, ease: EASE }} className="pt-6">
+          {state.tab === "rankings" && <Rankings result={result} picks={picks} leagues={counted} includeInactive={state.includeInactive} onIncludeInactive={(v) => set({ includeInactive: v })} />}
+          {state.tab === "seasons" && <Seasons result={result} picks={picks} leagues={counted} />}
+          {state.tab === "cities" && <Cities result={result} picks={picks} />}
+        </motion.div>
+        </AnimatePresence>
+      </section>}
+    </>
   );
 }

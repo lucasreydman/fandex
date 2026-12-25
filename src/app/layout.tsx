@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, IBM_Plex_Mono } from "next/font/google";
+import { BOOT_SCRIPT } from "@/lib/boot";
 import "./globals.css";
 
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" });
@@ -24,14 +25,14 @@ export const viewport: Viewport = {
   ],
 };
 
-// Runs before first paint so the saved or system theme never flashes.
+// Runs before first paint so the saved or system theme never flashes, nor the wrong fan.
 const themeScript = `try{var t=localStorage.getItem("fandex:theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${archivo.variable} ${plex.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeScript + BOOT_SCRIPT }} />
       </head>
       <body>{children}</body>
     </html>
