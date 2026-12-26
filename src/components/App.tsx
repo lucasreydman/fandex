@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Moon, SlidersHorizontal, Sun } from "lucide-react";
+import { ArrowLeft, Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -66,6 +66,8 @@ export function App() {
   const [theme, setTheme] = useState<"light" | "dark" | null>(null);
   const [tuning, setTuning] = useState(false);
   const [welcome, setWelcome] = useState(false);
+  /** How many times the visitor has gone back into the setup from their result. 0 while it is still the first visit's. */
+  const [returns, setReturns] = useState(0);
   /** The headline and controls fold into a line once there is a team. With none, they are always out in full. */
   const [setup, setSetup] = useState<SetupView>("line");
   const view = hasTeams(state) ? setup : "full";
@@ -139,11 +141,15 @@ export function App() {
 
   const finishWelcome = (finished: boolean) => {
     setWelcome(false);
+    // Closing it after coming back keeps what is there: the changes are already on the page behind it.
+    if (!finished && returns) return;
     // Closing the setup counts as a visit, so it does not come back; from a link, it leads back to the link.
     if (!finished) { save(session, MAX); dispatch({ type: "link" }); }
     if (finished && friend) setBack(true);
     if (finished) { setSetup("line"); window.scrollTo({ top: 0, behavior: "instant" }); }
   };
+
+  const goBack = () => { setReturns((n) => n + 1); setSetup("line"); setWelcome(true); };
 
   // The setup is gone and nothing on the page has the focus: carry on from the headline. Runs after the dialog has closed.
   const wasOpen = useRef(false);
@@ -189,7 +195,14 @@ export function App() {
         <div style={style} className="min-h-dvh">
           <header className="sticky top-0 z-30 border-b border-line bg-bg">
             <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between px-4 sm:px-8">
-              <a href="#top" aria-label="Fandex, back to top"><Wordmark /></a>
+              <div className="flex items-center gap-1">
+                {ready && session.showing === "mine" && hasTeams(state) && (
+                  <span className="-ml-2"><IconButton label="Back to your teams and birth year" onClick={goBack}><ArrowLeft size={20} strokeWidth={1.5} /></IconButton></span>
+                )}
+                {/* Holds the arrow's place while a saved result loads, so the name does not move. */}
+                {!ready && <span aria-hidden className="boot-card -ml-2 size-9" />}
+                <a href="#top" aria-label="Fandex, back to top"><Wordmark /></a>
+              </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -211,7 +224,7 @@ export function App() {
                 <LinkBar
                   hasOwn={hasTeams(session.mine)}
                   changed={!!session.changed}
-                  onOwn={() => { if (!hasTeams(session.mine)) setWelcome(true); dispatch({ type: "mine" }); setSetup("line"); }}
+                  onOwn={() => { if (!hasTeams(session.mine)) { setReturns(0); setWelcome(true); } dispatch({ type: "mine" }); setSetup("line"); }}
                   onKeep={() => dispatch({ type: "keep" })}
                 />
               </div>
@@ -230,13 +243,13 @@ export function App() {
 
             {/* The page as sent shows the default fan. Someone else gets a fresh board rather than that one changed under them.
                 It stays out of sight behind the setup, which would otherwise give the result away. */}
-            <div className={clsx("boot-years", welcome && "invisible")}>
+            <div className={clsx("boot-years", welcome && !returns && "invisible")}>
             <Board onTune={() => setTuning(true)} key={own ? "own" : "sent"} whole={!own} state={state} set={set} picks={picks} counted={counted} theirs={session.showing === "link"} />
             </div>
             </div>
           </main>
 
-          <Welcome open={welcome} teams={data.teams} leagues={AVAILABLE} state={state} set={set} min={MIN} max={MAX} friends={friend ? friends : null} onDone={finishWelcome} />
+          <Welcome key={returns} returning={returns > 0} open={welcome} teams={data.teams} leagues={AVAILABLE} state={state} set={set} min={MIN} max={MAX} friends={friend ? friends : null} onDone={finishWelcome} />
           <Tune open={tuning} onClose={() => setTuning(false)} state={state} set={set} liveNote={liveNote} leagues={AVAILABLE} />
         </div>
       </MotionConfig>

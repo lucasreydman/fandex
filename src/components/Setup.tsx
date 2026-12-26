@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check, Pencil } from "lucide-react";
 import { useRef } from "react";
 import type { ReactNode } from "react";
 import type { State } from "@/lib/state";
@@ -18,7 +18,7 @@ function years(s: State): string {
 
 /**
  * The headline and the controls. Until there is a team they are the page; after that they fold into one
- * line above the result, and Change opens them again in the same place.
+ * line above the result, and its button opens them again in the same place.
  */
 export function Setup({
   view, onView, state, teams, intro, theirs = false, children,
@@ -55,19 +55,19 @@ export function Setup({
       {full ? (
         <p className="mt-4 max-w-[36rem] text-pretty text-[18px] leading-7 text-ink-2">{intro}</p>
       ) : (
-        <p className="mt-1 text-[15px] leading-7 text-ink-2">
-          {years(state)} · {on.map((t) => t.nick).join(", ") || "no teams counted"} ·{" "}
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <p className="text-[15px] leading-6 text-ink-2">{years(state)} · {on.map((t) => t.nick).join(", ") || "no teams counted"}</p>
           <button
             ref={toggle}
             type="button"
             aria-expanded={view === "open"}
             aria-controls="controls"
             onClick={() => onView(view === "open" ? "line" : "open")}
-            className="font-medium text-ink underline decoration-line-2 underline-offset-4 transition-colors duration-150 hover:decoration-ink"
+            className="flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-[10px] border border-line-2 bg-card px-3 text-[14px] font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-raised active:scale-[0.98]"
           >
-            {view === "open" ? "Done" : "Change"}
+            {view === "open" ? <><Check size={16} strokeWidth={1.5} /> Done</> : <><Pencil size={16} strokeWidth={1.5} /> Change years or teams</>}
           </button>
-        </p>
+        </div>
       )}
       <div id="controls" hidden={view === "line"} className={clsx("boot-years", full ? "mt-10" : "mt-6")}>
         {view !== "line" && (
