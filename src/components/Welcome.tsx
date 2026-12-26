@@ -50,9 +50,11 @@ export function SetupWait() {
  * The sheet keeps one size throughout, so moving between steps never makes it jump.
  */
 export function Welcome({
-  open, teams, leagues, state, set, min, max, friends, onDone,
+  open, returning, teams, leagues, state, set, min, max, friends, onDone,
 }: {
   open: boolean;
+  /** Reopened from a result: it starts on the teams, with the birth year already filled in one step back. */
+  returning: boolean;
   teams: Team[];
   leagues: League[];
   state: State;
@@ -65,9 +67,9 @@ export function Welcome({
   onDone: (finished: boolean) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2>(returning ? 2 : 1);
   const [view, setView] = useState<PickerView>("NFL");
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(returning && state.mode === "birth" ? String(state.year) : "");
   // Set after going down the whole line without picking anyone.
   const [nobody, setNobody] = useState(false);
   const year = typedYear(typed, min, max);
@@ -78,11 +80,15 @@ export function Welcome({
   useLayoutEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) { d.showModal(); d.querySelector("input")?.focus({ preventScroll: true }); }
+    if (open && !d.open) {
+      d.showModal();
+      // Not the search box when it opens on the teams: a phone would put its keyboard over them.
+      d.querySelector<HTMLElement>(returning ? "h2" : "input")?.focus({ preventScroll: true });
+    }
     if (!open && d.open) d.close();
-  }, [open]);
+  }, [open, returning]);
 
-  // Escape counts as "just browse".
+  // Escape counts as "just browse", or as "close" after coming back.
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -184,7 +190,7 @@ export function Welcome({
         <div className="flex shrink-0 items-center justify-between gap-1 border-t border-line px-3 py-3 sm:gap-2 sm:px-6 sm:py-4 [@media(max-height:520px)]:py-2">
           {step === 1 ? (
             <>
-              <button type="button" className={quiet} onClick={() => onDone(false)}>Just browse</button>
+              <button type="button" className={quiet} onClick={() => onDone(false)}>{returning ? "Close" : "Just browse"}</button>
               <div className="flex items-center gap-1 sm:gap-2">
                 <button type="button" className={quiet} onClick={() => { set({ mode: "all" }); setStep(2); }}>Use all time</button>
                 <button type="button" className={primary} disabled={year === null} onClick={next}>
